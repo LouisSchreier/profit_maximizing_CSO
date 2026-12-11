@@ -13,8 +13,10 @@ if str(_REPO_ROOT) not in sys.path:
 from simulation.helper.configuration.configuration import Configuration
 from simulation.simulation import Simulation
 from visualization import create_visualization
+from market_viz import create_market_viz  # MA-LS
 
 ALWAYS_VISUALIZE = False
+ALWAYS_MARKET_VIZ = False  # MA-LS (unter ALWAYS_VISUALIZE)
 
 
 def main() -> None:
@@ -24,6 +26,9 @@ def main() -> None:
 
     ### --- RUN --- ###
     simulation = Simulation(config)
+
+    # Enable with `umosim run --market-viz` or by setting ALWAYS_MARKET_VIZ to True.
+    market_viz = create_market_viz(simulation, force=ALWAYS_MARKET_VIZ)  # MA-LS
 
     # Enable with `umosim run --viz` or by setting ALWAYS_VISUALIZE to True.
     # Reove any plllots you don't need.
@@ -43,7 +48,13 @@ def main() -> None:
         viz.add_plot(viz.charging_stations.price_per_kWh)
         viz.start()
 
-    simulation.run_simulation()
+
+    try:  # MA-LS: report is also written if the run crashes
+        simulation.run_simulation()
+    finally:
+        if market_viz is not None:
+            market_viz.finish()
+    #simulation.run_simulation() old
 
     ### --- POST-RUN --- ###
     simulation.metrics.user_metrics.to_log()

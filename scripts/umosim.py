@@ -1,4 +1,4 @@
-r"""CLI tool for scaffolding simulation datasets and projects."""
+"""CLI tool for scaffolding simulation datasets and projects."""
 
 from __future__ import annotations
 
@@ -271,6 +271,13 @@ def _handle_run(args: argparse.Namespace) -> None:
 
         os.environ[VIZ_ENABLED_ENV_VAR] = "1"
         logger.info("Visualization enabled for this run")
+
+        if args.market_viz:  # MA-LS
+            from market_viz import MARKET_VIZ_ENV_VAR
+
+        os.environ[MARKET_VIZ_ENV_VAR] = "1"
+        logger.info("Market report enabled for this run") # MA-LS
+
     try:
         os.execvp("uv", ["uv", "run", str(run_script)])
     except FileNotFoundError:
@@ -431,6 +438,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Enable the live visualization dashboard for this run "
         "(requires the 'viz' extra: uv sync --extra viz).",
     )
+    p_run.add_argument(
+        "--market-viz", 
+        action="store_true", 
+        dest="market_viz",
+        help="Write and open the market_viz HTML report after the run."
+    )  # MA-LS
+
     p_run.set_defaults(func=_handle_run)
 
     return parser
