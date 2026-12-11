@@ -187,7 +187,7 @@ SEC.forEach(([k,l])=>{const sec=document.createElement('section');sec.id=k;sec.i
   ps.forEach(p=>{const c=document.createElement('div');c.className='card'+(p[5]?' wide':'');c.innerHTML=`<h3>${p[2]}</h3><p class="q">${p[3]}</p><div class="ctl"></div><div class="lg"></div><div class="fig"></div>`;grid.appendChild(c);
    const fig=c.querySelector('.fig');let ok=false;try{ok=p[6](fig,c.querySelector('.lg'),c.querySelector('.ctl'))}catch(e){console.error(p[2],e)}
    if(!ok){fig.className='empty';fig.textContent='No data yet. Requires: '+p[4];c.querySelector('.ctl').remove()}})});main.appendChild(sec)});
-document.getElementById('meta').textContent=`Generated ${D.meta.generated} · ${Math.round(H0/24*10)/10} simulated days · `+(D.meta.stations.length?D.meta.stations.map((s,i)=>`S${i+1} = ${s}`).join(', '):'no auction data')+' · rows: '+(Object.entries(D.meta.counts||{}).map(([k,v])=>k+' '+v).join(', ')||'keine');
+document.getElementById('meta').textContent=`Generated ${D.meta.generated} · ${Math.round(H0/24*10)/10} simulated days · `+(D.meta.stations.length?D.meta.stations.map((s,i)=>`S${i+1} = ${s}`).join(', '):'no auction data')+' · rows: '+(Object.entries(D.meta.counts||{}).map(([k,v])=>k+' '+v).join(', ')||'none');
 const tabs=[...document.querySelectorAll('#tabs button')],show=k=>{if(!document.getElementById(k))k='energie';tabs.forEach(b=>b.setAttribute('aria-selected',b.dataset.t===k));document.querySelectorAll('main section').forEach(s=>s.classList.toggle('on',s.id===k));draws.forEach(d=>d())};
 tabs.forEach(b=>b.onclick=()=>{history.replaceState(null,'','#'+b.dataset.t);show(b.dataset.t)});show(location.hash.slice(1));
 }

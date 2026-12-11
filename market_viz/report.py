@@ -60,7 +60,7 @@ def _n_myo(prices: list[float], n_max: int) -> int:
 def build(f: dict[str, pd.DataFrame], settings: dict[str, Any]) -> dict[str, Any]:
     """Return the JSON-ready data dict for template.html."""
     g = lambda k: f.get(k, pd.DataFrame())  # noqa: E731
-    D: dict[str, Any] = {"meta": {"p_out": settings.get("P_OUT"), "generated": datetime.now().strftime("%d.%m.%Y %H:%M")}}
+    D: dict[str, Any] = {"meta": {"p_out": settings.get("P_OUT"), "generated": datetime.now().strftime("%Y-%m-%d %H:%M")}}
     pr, bd, dm, sl, st, ag = g("prices"), g("bid_detail"), g("demand"), g("slots"), g("stranded"), g("agent")
     au, ab, aw = g("auctions"), g("auction_bids"), g("auction_wins")
 
