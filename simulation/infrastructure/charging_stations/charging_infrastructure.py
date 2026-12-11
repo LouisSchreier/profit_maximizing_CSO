@@ -7,6 +7,9 @@ from typing import TYPE_CHECKING, cast
 from simulation.infrastructure.charging_stations.charging_station import ChargingStation
 from simulation.helper.time import MINUTES_PER_HOUR, SimulationTimeConverter
 
+from market_viz.recorder import record  # MA-LS
+from simulation.world.markets.energy_price_model import EnergyPriceModel
+
 if TYPE_CHECKING:
     from collections.abc import Generator
     from simpy import Event
@@ -46,6 +49,7 @@ class ChargingInfrastructure:
         "_queue_size_list",
         "_sim",
         "_tracking",
+        "_energy_price_model", #MA-LS
     )
 
     def __init__(
@@ -63,6 +67,14 @@ class ChargingInfrastructure:
         self._charging_price_profile = (
             charging_infrastructure_config.CHARGING_STATION_PRICE_PROFILE
         )
+        
+        price_cfg = charging_infrastructure_config.ENERGY_PRICE #MA-LS
+        self._energy_price_model = (
+            EnergyPriceModel.from_config(price_cfg, sim.config.path.PROJECT_DIR)
+            if price_cfg is not None
+            else None
+        )
+
         auction_config = charging_infrastructure_config.AUCTION_CONFIG
         if auction_config is not None:
             charging_infrastructure_config.COORDINATION_LOOKAHEAD = (
@@ -119,15 +131,33 @@ class ChargingInfrastructure:
             self._charging_stations.append(charging_station)
             self._charging_stations_by_location[location] = charging_station
 
-    def _broadcast_prices(self) -> Generator[Event]:
+    def _price_at(self, time: float) -> float: #MA-LS
+        """p(h) in EUR/kWh: price model (spot) if configured, else the fixed profile."""
+        if self._energy_price_model is not None:
+            return self._energy_price_model.spot_price(time)
+        return self._charging_price_profile[SimulationTimeConverter.hours(time)]
+
+    def _broadcast_prices(self) -> Generator[Event]: #MA-LS
         """Send the current hour's price per kWh to all stations at every full hour."""
         env = self._sim.env
         while True:
-            price = self._charging_price_profile[SimulationTimeConverter.hours(env.now)]
+            price = self._price_at(env.now)
             for station in self._charging_stations:
                 station.update_price(price)
+            record("prices", spot=price)   # MA-LS
             # wait until the next full hour, also if the simulation starts mid-hour
             yield env.timeout(MINUTES_PER_HOUR - env.now % MINUTES_PER_HOUR)
+
+    # Old
+    # def _broadcast_prices(self) -> Generator[Event]:
+    #     """Send the current hour's price per kWh to all stations at every full hour."""
+    #     env = self._sim.env
+    #     while True:
+    #         price = self._charging_price_profile[SimulationTimeConverter.hours(env.now)]
+    #         for station in self._charging_stations:
+    #             station.update_price(price)
+    #         # wait until the next full hour, also if the simulation starts mid-hour
+    #         yield env.timeout(MINUTES_PER_HOUR - env.now % MINUTES_PER_HOUR)
 
     def average_price(self, start: float, end: float) -> float:
         """Time-weighted price per kWh for charging between start and end.
@@ -160,9 +190,11 @@ class ChargingInfrastructure:
         t = start
         while t < end:
             hour_end = min(end, (t // MINUTES_PER_HOUR + 1) * MINUTES_PER_HOUR)
-            cost += (hour_end - t) * self._charging_price_profile[
-                SimulationTimeConverter.hours(t)
-            ]
+            cost += (hour_end - t) * self._price_at(t)
+            # Old
+            # cost += (hour_end - t) * self._charging_price_profile[
+            #     SimulationTimeConverter.hours(t)
+            # ]
             t = hour_end
 
         return cost / (end - start)
@@ -176,6 +208,11 @@ class ChargingInfrastructure:
     def auction(self) -> Auction | None:
         """Coordination auction, or None if not configured."""
         return self._auction
+
+    @property
+    def energy_price_model(self) -> EnergyPriceModel | None:
+        """Day-ahead price model or None if a fixed profile is used."""
+        return self._energy_price_model
 
     def get_locations(self) -> list[RegionId]:
         """Region ids with charging stations."""
