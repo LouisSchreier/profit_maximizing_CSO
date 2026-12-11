@@ -434,6 +434,13 @@ class SharedVehicleFleetConfig(FleetConfig):
 
     FLEET_TYPE: type[VehicleFleet] = MixedSharedVehicleFleet
 
+class EnergyPriceConfig(ConfigBaseModel): # MA-LS
+    """Electricity (day-ahead) price file."""
+
+    FILE: Path  # relative to PROJECT_DIR or absolute
+    PRICE_COLUMN: str | None = None  # default: column containing "Deutschland/Luxemburg"
+    TRIM: float = Field(default=0.05, ge=0, lt=0.5)  # share cut off at each end per hour
+
 
 class ChargingInfrastructureConfig(BaseModel):
     """Configuration for charging infrastructure parameters."""
@@ -448,9 +455,16 @@ class ChargingInfrastructureConfig(BaseModel):
     CHARGING_STATION_CAPACITY: list[int]
     CHARGING_STATION_QUEUE_SIZE: list[int]
     # One 24h price profile broadcasted to all stations
-    CHARGING_STATION_PRICE_PROFILE: list[float] = Field(
-        min_length=HOURS_PER_DAY, max_length=HOURS_PER_DAY
+    # Old:
+    # CHARGING_STATION_PRICE_PROFILE: list[float] = Field(
+    #     min_length=HOURS_PER_DAY, max_length=HOURS_PER_DAY
+    # )
+
+    # Either one fixed 24h price profile or a price model from day-ahead data
+    CHARGING_STATION_PRICE_PROFILE: list[float] | None = Field(
+        default=None, min_length=HOURS_PER_DAY, max_length=HOURS_PER_DAY
     )
+    ENERGY_PRICE: EnergyPriceConfig | None = Field(default=None)
 
     # fallback if there is no auction
     COORDINATION_INTERVAL: int | None = Field(gt=0, default=None)
@@ -503,6 +517,13 @@ class ChargingInfrastructureConfig(BaseModel):
         if len(self.CHARGING_STATION_QUEUE_SIZE) == 1:
             self.CHARGING_STATION_QUEUE_SIZE = self.CHARGING_STATION_QUEUE_SIZE * n
 
+        return self
+
+    @model_validator(mode="after")
+    def require_price_source(self) -> ChargingInfrastructureConfig:
+        """Require CHARGING_STATION_PRICE_PROFILE or ENERGY_PRICE."""
+        if self.CHARGING_STATION_PRICE_PROFILE is None and self.ENERGY_PRICE is None:
+            raise ValueError("Set CHARGING_STATION_PRICE_PROFILE or ENERGY_PRICE")
         return self
 
 
