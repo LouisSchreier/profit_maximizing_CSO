@@ -6,6 +6,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
+import h3  # MA-LS
+from simulation.helper.vehicle_states import VehicleStates  # MA-LS
+from market_viz import record  # MA-LS
 
 from simulation.operator.ride_hailing_fleet import RideHailingFleet
 
@@ -71,6 +74,19 @@ def get_bid(
     if not isinstance(fleet, RideHailingFleet):
         raise TypeError("Fleet must be of type RideHailingFleet")
     vehicles_to_charge = fleet.mark_vehicles_to_be_charged(state_of_charge_threshold)
+    
+    # MA-LS: blocked = standby, below energy reserve (no trips), no slot;
+    # stranded = blocked and nearest station out of reach (same check as the greedy charging plan)
+    stations = list(auctioned_capacity.keys())
+    blocked = [v for v in vehicles_to_charge
+               if v.state is VehicleStates.STANDBY and not v.energy_system.has_enough_energy(0.0)]
+    stranded = sum(
+        not v.energy_system.has_enough_energy(
+            float(distance_matrix.loc[stations, v.destination.get_region_id()].min())
+            + h3.average_hexagon_edge_length(h3.get_resolution(v.destination.get_region_id()) - 1, unit="m"),
+            use_buffer=False)
+        for v in blocked) if stations else 0
+    record("demand", fleet=participant_id, candidates=len(vehicles_to_charge),blocked=len(blocked), stranded=stranded)  # MA-LS
 
     if len(vehicles_to_charge) == 0:
         return None
@@ -129,6 +145,9 @@ def get_bid(
         dist_frame = dist_frame[dist_frame["bid"] != 0]
         capacity = sorted_stations_capacity[cs]
         dist_frame = dist_frame.head(capacity)
+        for r in dist_frame.itertuples():  # MA-LS
+            record("bid_detail", fleet=participant_id, distance=r.distance, bid=r.bid) # MA-LS
+
         to_log = dist_frame.loc[:, ["cs", "vehicle_id", "bid"]]
 
         for row in to_log.itertuples(index=False, name=None):

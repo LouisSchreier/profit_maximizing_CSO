@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from market_viz import record_auction  # MA-LS
 from collections import Counter
 from typing import TYPE_CHECKING, NoReturn, TypeAlias, TypedDict
 
@@ -198,6 +199,7 @@ class SharedChargingAuction(Auction[_Bids, _AllocationsByBidder]):
                 "bids": self._bids.copy(),
                 "results": self._location_results.copy(),
             }
+            record_auction(self._last_auction_state)  # MA-LS
 
             self._bids = {}
             self._update_auctionable_capacity()
