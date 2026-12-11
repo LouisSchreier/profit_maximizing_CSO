@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>market_viz Report</title>
+<style>
+/* academic light theme: white background, black text, grey/blue data colours, serif type */
+:root{color-scheme:light;--bg:#fff;--ink:#000;--mut:#333;--gr:#e3e3e3;--acc:#1f4e9e;--c2:#000;--c3:#9a9a9a;--c4:#a9c1e8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:#000;font:15px/1.5 "Latin Modern Roman","CMU Serif","Times New Roman",Times,Georgia,serif}
+header{padding:28px max(4vw,16px) 16px;border-bottom:1px solid #000}
+h1{font-size:26px;font-weight:700;margin:0}h2{font-weight:700}header p{margin:6px 0 0;color:var(--mut);font-size:13px}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px max(4vw,16px);border-bottom:1px solid var(--gr);position:sticky;top:0;background:#fff;z-index:2}
+button,select{font:14px "Latin Modern Roman","CMU Serif","Times New Roman",Times,serif;min-height:36px;padding:0 14px;border:1px solid #000;background:#fff;color:#000;border-radius:0;cursor:pointer}
+nav button[aria-selected=true]{background:#000;color:#fff}
+main{padding:8px max(4vw,16px) 48px}section{display:none}section.on{display:block}
+.kind{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mut);margin:26px 0 10px;font-style:italic}
+.kind b{padding:2px 8px;font-style:normal;font-weight:700}.kind b.g{background:#000;color:#fff}.kind b.e{border:1px solid var(--acc);color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{border-top:1px solid #000;padding-top:10px}.card.wide{grid-column:1/-1}
+.card h3{font-size:16px;font-weight:700;margin:0}.card .q{margin:2px 0 6px;font-size:13px;color:var(--mut);font-style:italic}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:#000;margin-bottom:4px}.lg i{display:inline-block;width:11px;height:11px;margin-right:4px;border-radius:0;vertical-align:-1px}
+.fig{position:relative;min-height:250px;background:#fff}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig svg text{font-family:"Latin Modern Roman","CMU Serif","Times New Roman",Times,serif}
+.empty{min-height:0;padding:18px;border:1px dashed #999;color:var(--mut);font-size:13px}
+.gr{stroke:var(--gr)}.ax{stroke:#000}.tk{fill:#000;font-size:11px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px;margin:4px 0}input[type=range]{width:min(320px,100%);accent-color:var(--acc)}
+table{border-collapse:collapse;width:100%;font-size:12px;margin-top:8px;border-top:1px solid #000;border-bottom:1px solid #000}th{border-bottom:1px solid #000}td,th{text-align:left;padding:4px 6px}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<header><h1>market_viz: Charging Auction and CSO Agent</h1><p id="meta"></p></header>
+<nav id="tabs"></nav>
+<main id="main"></main>
+<script>
+{
+const D=__DATA__;
+const SEC=[['energie','Energy price'],['flotten','Fleets'],['auktion','Auction'],['slots','Slots'],['agent','Agent']];
+const COL=['var(--acc)','var(--c2)','var(--c3)','#0f9d8a','#c9831e','#8a5cd6'];
+const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmt=v=>{if(v==null)return'';const a=Math.abs(v);return a>=1000?(+(v/1000).toFixed(1)+'k'):String(+v.toFixed(2))};
+const hh=h=>String(h).padStart(2,'0');
+const L=p=>p.length?'M'+p.map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join('L'):'';
+const ticks=(a,b,n=5)=>{if(!(b>a))return[a];const r=(b-a)/n,p=10**Math.floor(Math.log10(r)),s=[1,2,2.5,5,10].map(k=>k*p).find(k=>k>=r);const o=[];for(let v=Math.ceil(a/s)*s;v<=b+1e-9;v+=s)o.push(+v.toFixed(10));return o};
+const mx=a=>{const v=a.flat(Infinity).filter(x=>x!=null&&isFinite(x));return v.length?Math.max(...v):1};
+const nice=v=>{const t=ticks(0,v>0?v:1,4);return t.at(-1)<v?t.at(-1)+(t[1]-t[0]):t.at(-1)};
+const S=s=>'S'+(D.meta.stations.indexOf(s)+1);
+const FL=f=>isNaN(+f)?'Fleet '+f:'Fleet '+(+f+1);
+const dayTicks=h=>{const n=Math.max(1,Math.ceil(h/24));return Array.from({length:n+1},(_,i)=>[i*24,'Day '+i])};
+const hTicks=Array.from({length:24},(_,h)=>[h,hh(h)]);
+const lg=a=>a.map(([c,l])=>`<span><i style="background:${c}"></i>${l}</span>`).join('');
+const draws=[];
+
+function plot(el,oo){const draw=()=>{const W=el.clientWidth,H=el.clientHeight;if(!W)return;const o=typeof oo==='function'?oo():oo;if(!o)return;
+ const m={l:46,r:o.y2?42:12,t:10,b:26},iw=W-m.l-m.r,ih=H-m.t-m.b;let X,bw=0;
+ if(o.n){bw=iw/o.n;X=i=>m.l+i*bw}else X=v=>m.l+(v-o.x[0])/((o.x[1]-o.x[0])||1)*iw;
+ const Y=v=>m.t+ih-(v-o.y[0])/((o.y[1]-o.y[0])||1)*ih,Y2=o.y2?v=>m.t+ih-(v-o.y2[0])/((o.y2[1]-o.y2[0])||1)*ih:null;let s='';
+ for(const t of ticks(o.y[0],o.y[1],Math.max(2,Math.floor(ih/45))))s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(t)}" y2="${Y(t)}" class="gr"/><text x="${m.l-6}" y="${Y(t)+4}" text-anchor="end" class="tk">${fmt(t)}</text>`;
+ if(o.y2)for(const t of ticks(o.y2[0],o.y2[1],4))s+=`<text x="${W-m.r+6}" y="${Y2(t)+4}" class="tk">${fmt(t)}</text>`;
+ const xt=o.xt||[],st=Math.max(1,Math.ceil(xt.length/Math.max(2,Math.floor(iw/52))));
+ xt.forEach(([v,l],i)=>{if(i%st)return;s+=`<text x="${o.n?X(v)+bw/2:X(v)}" y="${H-7}" text-anchor="${!o.n&&i===xt.length-1?'end':'middle'}" class="tk">${l}</text>`});
+ s+=o.body({X,Y,Y2,bw,iw,ih,m,W,H})+`<line x1="${m.l}" x2="${W-m.r}" y1="${m.t+ih}" y2="${m.t+ih}" class="ax"/>`;
+ if(o.xl)s+=`<text x="${W-m.r}" y="${m.t+ih-6}" text-anchor="end" class="tk">${o.xl}</text>`;
+ el.innerHTML=`<svg viewBox="0 0 ${W} ${H}">${s}</svg>`};new ResizeObserver(draw).observe(el);draws.push(draw);return draw}
+
+function heat(el,rows,v,d,lab=fmt){const draw=()=>{const W=el.clientWidth,H=el.clientHeight;if(!W)return;
+ const m={l:84,r:8,t:6,b:24},iw=W-m.l-m.r,ih=H-m.t-m.b,cw=iw/24,rh=ih/rows.length;let s='';
+ rows.forEach((rl,r)=>{s+=`<text x="${m.l-8}" y="${m.t+r*rh+rh/2+4}" text-anchor="end" class="tk">${rl}</text>`;
+  for(let c=0;c<24;c++){const x=v[r]?.[c];if(x==null){s+=`<rect x="${m.l+c*cw}" y="${m.t+r*rh}" width="${cw+.5}" height="${rh+.5}" fill="var(--bg)" stroke="var(--gr)"/>`;continue}
+   const p=cl((x-d[0])/((d[1]-d[0])||1),0,1)*100;s+=`<rect x="${m.l+c*cw}" y="${m.t+r*rh}" width="${cw+.5}" height="${rh+.5}" style="fill:color-mix(in srgb,var(--acc) ${p.toFixed(0)}%,var(--gr))"><title>${hh(c)}:00 · ${fmt(x)}</title></rect>`;
+   if(cw>26&&rh>16)s+=`<text x="${m.l+c*cw+cw/2}" y="${m.t+r*rh+rh/2+4}" text-anchor="middle" style="font-size:10px;fill:${p>60?'#fff':'var(--ink)'}">${lab(x)}</text>`}});
+ for(let c=0;c<24;c+=Math.max(1,Math.ceil(24/Math.floor(iw/28))))s+=`<text x="${m.l+c*cw+cw/2}" y="${H-7}" text-anchor="middle" class="tk">${hh(c)}</text>`;
+ el.innerHTML=`<svg viewBox="0 0 ${W} ${H}">${s}</svg>`};new ResizeObserver(draw).observe(el);draws.push(draw)}
+
+const range2=a=>{const v=a.filter(x=>x!=null);return [Math.min(...v),Math.max(...v)]};
+const stepLine=(a,X,Y)=>{let p='';a.forEach((v,h)=>{if(v==null)return;p+=`M${X(h)},${Y(v)}H${X(h+1)}`});return p};
+const pout=(X,Y,x0,x1)=>D.meta.p_out!=null?`<line x1="${X(x0)}" x2="${X(x1)}" y1="${Y(D.meta.p_out)}" y2="${Y(D.meta.p_out)}" stroke="var(--c2)" stroke-dasharray="5 4"/>`:'';
+const H0=D.meta.hours||24;
+
+/* ---------- panels: [section, kind g|e, title, question, need, wide, fn(fig, legend, ctl) -> bool] ---------- */
+const P=[
+['energie','g','1 · Spot price profile','hourly mean, weekday and weekend, full run','Stage 1 energy price: record("prices", spot=…)',0,(el,lgd)=>{
+ if(!D.p1)return false;lgd.innerHTML=lg([['var(--acc)','Weekday'],['var(--c3)','Weekend'],['var(--c2)','p_out']]);
+ const ym=nice(Math.max(mx([D.p1.wd,D.p1.we]),D.meta.p_out||0)*1.05);
+ plot(el,{x:[0,24],y:[0,ym],xt:[0,4,8,12,16,20,24].map(h=>[h,hh(h%24)]),yf:fmt,body:({X,Y})=>`<path d="${stepLine(D.p1.we,X,Y)}" stroke="var(--c3)" stroke-width="2" fill="none"/><path d="${stepLine(D.p1.wd,X,Y)}" stroke="var(--acc)" stroke-width="2.5" fill="none"/>`+pout(X,Y,0,24)});return true}],
+['energie','g','2 · Published energy price','p_spot with margin m stacked, full run','Stage 1 energy price: record("prices", spot=…, margin=…)',0,(el,lgd)=>{
+ if(!D.p2)return false;lgd.innerHTML=lg([['var(--c3)','p_spot'],['var(--acc)','Margin m'],['var(--c2)','p_out']]);
+ const ym=nice(Math.max(mx(D.p2.map(r=>r[1]+r[2])),D.meta.p_out||0)*1.05);
+ plot(el,{x:[0,H0],y:[0,ym],xt:dayTicks(H0),body:({X,Y})=>{const a=D.p2.map(r=>[X(r[0]),Y(r[1])]),b=D.p2.map(r=>[X(r[0]),Y(r[1]+r[2])]);
+  return `<path d="${L(a)}L${a.at(-1)[0]},${Y(0)}L${a[0][0]},${Y(0)}Z" fill="var(--c3)" opacity=".55"/><path d="${L(b)}L${[...a].reverse().map(p=>p.join(',')).join('L')}Z" fill="var(--acc)" opacity=".85"/>`+pout(X,Y,0,H0)}});return true}],
+
+['flotten','g','3 · Bid decomposition','all individual bids vs. urgency uᵥ (from stage 2, before vs. distance); hollow = reduced by demand reduction','Base: record("bid_detail", …) in get_bid',0,(el,lgd)=>{
+ if(!D.p3)return false;const fl=[...new Set(D.p3.map(r=>r[2]))];lgd.innerHTML=lg(fl.map((f,i)=>[COL[i%6],FL(f)]))+'<span>hollow = reduced</span>';
+ const isU=D.p3x==='u',x1=isU?1:nice(mx(D.p3.map(r=>r[0])));plot(el,{x:[0,x1],y:[0,nice(mx(D.p3.map(r=>r[1])))],xt:[0,.25,.5,.75,1].map(v=>[v*x1,fmt(v*x1)]),xl:isU?'Urgency uᵥ':'Distance to station (m)',body:({X,Y})=>D.p3.map(r=>{const c=COL[fl.indexOf(r[2])%6];return `<circle cx="${X(r[0])}" cy="${Y(r[1])}" r="3" fill="${r[3]?'none':c}" stroke="${c}" opacity=".75"/>`}).join('')});return true}],
+['flotten','g','4 · Bids by hour','median and quartiles of bid prices per bidder, across all days','Base: record_auction',0,(el,lgd)=>{
+ if(!D.p4)return false;const bs=Object.keys(D.p4);lgd.innerHTML=lg(bs.map((b,i)=>[COL[i%6],FL(b)]));
+ plot(el,{n:24,y:[0,nice(mx(Object.values(D.p4)))],xt:hTicks,body:({X,Y,bw})=>bs.map((b,i)=>D.p4[b].map((q,h)=>{if(!q)return'';const x=X(h)+bw*(i+1)/(bs.length+1),c=COL[i%6];
+  return `<line x1="${x}" x2="${x}" y1="${Y(q[0])}" y2="${Y(q[2])}" stroke="${c}" stroke-width="${Math.max(3,bw*.15)}" opacity=".35"/><line x1="${x-bw*.1}" x2="${x+bw*.1}" y1="${Y(q[1])}" y2="${Y(q[1])}" stroke="${c}" stroke-width="2.5"/>`}).join('')).join('')});return true}],
+['flotten','g','5 · Charging demand','charging candidates (solid) and bidding vehicles (dashed) per fleet, full run','Base: record("demand", …) in get_bid + record_auction',1,(el,lgd)=>{
+ if(!D.p5)return false;const fl=Object.keys(D.p5);lgd.innerHTML=lg(fl.map((f,i)=>[COL[i%6],FL(f)]))+'<span>solid = candidates, dashed = bidding</span>';
+ plot(el,{x:[0,H0],y:[0,nice(mx(fl.map(f=>[(D.p5[f].cand||[]).map(r=>r[1]),(D.p5[f].bid||[]).map(r=>r[1])])))],xt:dayTicks(H0),body:({X,Y})=>fl.map((f,i)=>{const c=COL[i%6],z=k=>(D.p5[f][k]||[]).map(r=>[X(r[0]),Y(r[1])]);
+  return `<path d="${L(z('cand'))}" fill="none" stroke="${c}" stroke-width="1.8"/><path d="${L(z('bid'))}" fill="none" stroke="${c}" stroke-width="1.4" stroke-dasharray="4 3"/>`}).join('')});return true}],
+['flotten','g','6 · Payment cap','total payment per kWh = clearing price/kWh + p(h), per charged slot','Stage 1 energy price + base hooks slots and record_auction',0,(el,lgd)=>{
+ if(!D.p6)return false;lgd.innerHTML=lg([['var(--acc)','Payment per kWh'],['var(--c2)','p_out']]);
+ plot(el,{x:[0,H0],y:[0,nice(Math.max(mx(D.p6.map(r=>r[1])),D.meta.p_out||0)*1.05)],xt:dayTicks(H0),body:({X,Y})=>D.p6.map(r=>`<circle cx="${X(r[0])}" cy="${Y(r[1])}" r="2.5" fill="var(--acc)" opacity=".7"/>`).join('')+pout(X,Y,0,H0)});return true}],
+
+['auktion','g','8 · Clearing price over time','per station, thin = rounds, thick = moving average over 24 rounds','Base: record_auction',1,(el,lgd)=>{
+ if(!D.p8)return false;const ss=Object.keys(D.p8);lgd.innerHTML=lg(ss.map((s,i)=>[COL[i%6],S(s)]));
+ const ma=a=>a.map((_,i)=>{const w=a.slice(Math.max(0,i-23),i+1);return [a[i][0],w.reduce((x,r)=>x+r[1],0)/w.length]});
+ plot(el,{x:[0,H0],y:[0,nice(mx(Object.values(D.p8).map(a=>a.map(r=>r[1]))))],xt:dayTicks(H0),body:({X,Y})=>ss.map((s,i)=>{const c=COL[i%6],z=a=>a.map(r=>[X(r[0]),Y(r[1])]);
+  return `<path d="${L(z(D.p8[s]))}" fill="none" stroke="${c}" opacity=".25"/><path d="${L(z(ma(D.p8[s])))}" fill="none" stroke="${c}" stroke-width="2.2"/>`}).join('')});return true}],
+['auktion','g','9 · Supply and demand by hour','sum over stations, averaged across days; line = bid-to-cover (right axis)','Base: record_auction',0,(el,lgd)=>{
+ if(!D.p9)return false;lgd.innerHTML=lg([['var(--c3)','requested'],['var(--acc)','offered'],['var(--c2)','Bid-to-Cover']]);
+ const b2c=D.p9.offered.map((o,h)=>o?D.p9.demanded[h]/o:null);
+ plot(el,{n:24,y:[0,nice(mx([D.p9.offered,D.p9.demanded]))],y2:[0,nice(mx(b2c))],xt:hTicks,body:({X,Y,Y2,bw})=>hTicks.map(([h])=>{const d=D.p9.demanded[h]||0,o=D.p9.offered[h]||0;
+  return `<rect x="${X(h)+bw*.1}" y="${Y(d)}" width="${bw*.4}" height="${Y(0)-Y(d)}" fill="var(--c3)"/><rect x="${X(h)+bw*.5}" y="${Y(o)}" width="${bw*.4}" height="${Y(0)-Y(o)}" fill="var(--acc)"/>`}).join('')+`<path d="${L(b2c.map((v,h)=>v==null?null:[X(h)+bw/2,Y2(v)]).filter(Boolean))}" fill="none" stroke="var(--c2)" stroke-width="2"/>`});return true}],
+['auktion','g','10 · Price heatmap','mean clearing price per station and hour','Base: record_auction',0,el=>{
+ if(!D.p10||!D.p10.length)return false;el.style.minHeight=Math.max(120,D.p10.length*30+40)+'px';const r=range2(D.p10.flat());heat(el,D.meta.stations.map(s=>S(s)),D.p10,r);return true}],
+['auktion','g','11 · CSO revenue per day','slot revenue (clearing price × allocations) and margin revenue (m × charged kWh)','Base: record_auction; margin from stage 1',0,(el,lgd)=>{
+ if(!D.p11)return false;lgd.innerHTML=lg([['var(--c2)','Slot revenue'],['var(--acc)','Margin m·E']]);const n=D.p11.days.length,tot=D.p11.slot.map((v,i)=>v+(D.p11.margin[i]||0));
+ plot(el,{n,y:[0,nice(mx(tot))],xt:D.p11.days.map((d,i)=>[i,'Day '+d]),body:({X,Y,bw})=>D.p11.days.map((_,i)=>{const a=D.p11.slot[i],b=D.p11.margin[i]||0;
+  return `<rect x="${X(i)+bw*.2}" y="${Y(a)}" width="${bw*.6}" height="${Y(0)-Y(a)}" fill="var(--c2)"/><rect x="${X(i)+bw*.2}" y="${Y(a+b)}" width="${bw*.6}" height="${Y(a)-Y(a+b)}" fill="var(--acc)"/>`}).join('')});return true}],
+['auktion','g','12 · Allocations per bidder','share of allocations vs. share of requested slots, per bidder and station; diagonal = proportional','Base: record_auction',1,(el,lgd)=>{
+ const p=(D.p12||[]).filter(r=>r[2]!=null&&r[3]!=null);if(!p.length)return false;const bs=[...new Set(p.map(r=>r[1]))];lgd.innerHTML=lg(bs.map((b,i)=>[COL[i%6],FL(b)]));
+ plot(el,{x:[0,1],y:[0,1],xt:[0,.25,.5,.75,1].map(v=>[v,Math.round(v*100)+' %']),xl:'Share of requested slots',body:({X,Y})=>`<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--mut)" stroke-dasharray="4 4"/>`+
+  p.map(r=>`<circle cx="${X(r[2])}" cy="${Y(r[3])}" r="6" fill="${COL[bs.indexOf(r[1])%6]}"/><text x="${X(r[2])+9}" y="${Y(r[3])+4}" class="tk">${S(r[0])}</text>`).join('')});return true}],
+['auktion','e','7 · Bid ladder of one round','a single round: bids in descending order, line at n, clearing price = n-th highest bid','Base: record_auction',1,(el,lgd,ctl)=>{
+ if(!D.p7||!D.p7.length)return false;lgd.innerHTML=lg([['var(--acc)','Allocated'],['var(--c3)','Rejected'],['var(--c2)','Clearing price']]);
+ const ss=[...new Set(D.p7.map(r=>r.s))];ctl.innerHTML=`<select>${ss.map(s=>`<option value="${s}">${S(s)} (${s})</option>`).join('')}</select><input type="range" min="0" value="0"><span></span>`;
+ const [sel,rng,lab]=ctl.children;let cur=[];const upd=()=>{cur=D.p7.filter(r=>r.s===sel.value);rng.max=cur.length-1;if(+rng.value>cur.length-1)rng.value=cur.length-1};
+ const draw=plot(el,()=>{const r=cur[+rng.value];if(!r)return null;const b=r.b.length?r.b:[0],n=Math.min(r.n,b.length),c=n?b[n-1]:0;
+  lab.textContent=`Day ${Math.floor(r.t/24)}, ${hh(Math.floor(r.t%24))}:${hh(Math.round(r.t%1*60))} · ${r.b.length} bids · n = ${r.n} · clearing price ≈ ${fmt(c)}`;
+  return {n:b.length,y:[0,nice(mx(b))],xt:b.map((_,i)=>[i,i+1]),body:({X,Y,bw})=>b.map((v,i)=>`<rect x="${X(i)+bw*.1}" y="${Y(v)}" width="${bw*.8}" height="${Y(0)-Y(v)}" fill="${i<n?'var(--acc)':'var(--c3)'}"/>`).join('')+
+   `<line x1="${X(0)}" x2="${X(b.length)}" y1="${Y(c)}" y2="${Y(c)}" stroke="var(--c2)"/><line x1="${X(n)}" x2="${X(n)}" y1="${Y(0)}" y2="10" stroke="var(--c2)" stroke-dasharray="4 4"/>`}});
+ sel.onchange=()=>{rng.value=0;upd();draw()};rng.oninput=draw;upd();return true}],
+
+['slots','g','13 · Slot outcome by hour','summed over the full run','Base: record("slots", …) in DistributedChargingTask',1,(el,lgd)=>{
+ if(!D.p13&&!D.p13u)return false;const k=[['on_time','on time','var(--c2)'],['late','late','var(--c4)'],['missed','missed','var(--acc)'],['un','not allocated','var(--c3)']];lgd.innerHTML=lg(k.map(x=>[x[2],x[1]]));
+ const v=h=>[...(D.p13?[D.p13.on_time[h],D.p13.late[h],D.p13.missed[h]]:[0,0,0]),(D.p13u||[])[h]].map(x=>x||0);
+ plot(el,{n:24,y:[0,nice(mx(hTicks.map(([h])=>v(h).reduce((a,b)=>a+b,0))))],xt:hTicks,body:({X,Y,bw})=>hTicks.map(([h])=>{let a=0;return v(h).map((x,i)=>{const y0=Y(a),y1=Y(a+x);a+=x;return `<rect x="${X(h)+bw*.12}" y="${y1}" width="${bw*.76}" height="${y0-y1}" fill="${k[i][2]}"/>`}).join('')}).join('')});return true}],
+['slots','g','14 · Blocked and stranded vehicles','per round, without charging slot. Blocked (solid): energy below reserve, no more trips. Stranded (dashed): additionally, nearest station out of reach. Legend = vehicle-hours. Table: actual depletions (special case)','Base: record("demand", …, blocked=…, stranded=…) in get_bid',1,(el,lgd)=>{
+ if(!D.p14&&!D.p14t)return false;
+ if(D.p14){const fl=Object.keys(D.p14),h=f=>D.p14h[f]||{};lgd.innerHTML=lg(fl.map((f,i)=>[COL[i%6],`${FL(f)}: blocked ${fmt(h(f).blocked??0)} / stranded ${fmt(h(f).stranded??0)} vehicle-hours`]))+'<span>solid = blocked, dashed = stranded</span>';
+  plot(el,{x:[0,H0],y:[0,nice(mx(fl.map(f=>Object.values(D.p14[f]).map(a=>a.map(r=>r[1])))))],xt:dayTicks(H0),body:({X,Y})=>fl.map((f,i)=>{const z=k=>(D.p14[f][k]||[]).flatMap((r,j,a)=>[[X(r[0]),Y(r[1])],[X(j+1<a.length?a[j+1][0]:H0),Y(r[1])]]);
+   return `<path d="${L(z('blocked'))}" fill="none" stroke="${COL[i%6]}" stroke-width="1.8"/><path d="${L(z('stranded'))}" fill="none" stroke="${COL[i%6]}" stroke-width="2.4" stroke-dasharray="5 3"/>`}).join('')})}
+ else{el.className='empty';el.textContent='Time series missing: record("demand", …, blocked=…, stranded=…) in get_bid'}
+ const rows=D.p14t||[],cols=rows.length?Object.keys(rows[0]):[];
+ el.insertAdjacentHTML('afterend',rows.length?`<p class="q" style="margin-top:10px">Actual depletions: ${rows.length}</p><div class="scroll"><table><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr>${rows.map(r=>`<tr>${cols.map(c=>`<td>${c==='t'?`Day ${Math.floor(r[c]/1440)} ${hh(Math.floor(r[c]%1440/60))}:${hh(Math.floor(r[c]%60))}`:c==='fleet'&&r[c]!=null&&!isNaN(+r[c])?+r[c]+1:r[c]??''}</td>`).join('')}</tr>`).join('')}</table></div>`:'<p class="q" style="margin-top:10px">No actual depletions.</p>');return true}],
+
+['agent','g','A1 · Learning curve','sum of rewards per simulated day','Stage 4 agent: record("agent", reward=…)',1,(el,lgd)=>{
+ if(!D.a1)return false;lgd.innerHTML=lg([['var(--acc)','Daily reward']]);const xs=D.a1.map(r=>r[0]),ys=D.a1.map(r=>r[1]),[lo,hi]=range2(ys);
+ plot(el,{x:[xs[0],Math.max(xs.at(-1),xs[0]+1)],y:[Math.min(0,lo),nice(hi)],xt:xs.map(d=>[d,'Day '+d]),body:({X,Y})=>`<path d="${L(D.a1.map(r=>[X(r[0]),Y(r[1])]))}" fill="none" stroke="var(--acc)" stroke-width="2.2"/>`});return true}],
+['agent','g','A2 · Training','TD loss per step, ε on right axis','Stage 4 agent: record("agent", loss=…, eps=…)',1,(el,lgd)=>{
+ if(!D.a2)return false;lgd.innerHTML=lg([['var(--acc)','Loss'],['var(--c3)','ε']]);const ix=D.a2.index,n=ix.at(-1)||1;
+ plot(el,{x:[0,n],y:[0,nice(mx(D.a2.loss||[1]))],y2:[0,1],xt:[0,n/4,n/2,3*n/4,n].map(v=>[v,fmt(Math.round(v))]),xl:'Steps',body:({X,Y,Y2})=>(D.a2.loss?`<path d="${L(ix.map((x,i)=>D.a2.loss[i]==null?null:[X(x),Y(D.a2.loss[i])]).filter(Boolean))}" fill="none" stroke="var(--acc)" stroke-width="1.6"/>`:'')+
+  (D.a2.eps?`<path d="${L(ix.map((x,i)=>D.a2.eps[i]==null?null:[X(x),Y2(D.a2.eps[i])]).filter(Boolean))}" fill="none" stroke="var(--c3)" stroke-width="2" stroke-dasharray="6 4"/>`:'')});return true}],
+['agent','g','A3 · Policy evolution: chargers n','rows = training phases, columns = hours, colour = mean n','Stage 4 agent: record("agent", n=…)',0,el=>{
+ if(!D.a3||!D.a3.n)return false;el.style.minHeight='220px';const r=range2(D.a3.n.flat());heat(el,D.a3.rows,D.a3.n,r,v=>Math.round(v));return true}],
+['agent','g','A3 · Policy evolution: margin m','rows = training phases, columns = hours, colour = mean margin','Stage 4 agent: record("agent", m=…)',0,el=>{
+ if(!D.a3||!D.a3.m)return false;el.style.minHeight='220px';const r=range2(D.a3.m.flat());heat(el,D.a3.rows,D.a3.m,r,v=>Math.round(v*100));return true}],
+['agent','g','A4 · 24h policy: n by clearing-price EMA','last 20 % of the run; rows = EMA of clearing price','Stage 4 agent: record("agent", n=…, ema_cp=…)',0,el=>{
+ if(!D.a4)return false;el.style.minHeight='260px';heat(el,D.a4.rows,D.a4.v,range2(D.a4.v.flat()),v=>Math.round(v));return true}],
+['agent','g','A9 · Deviation from oracle by hour','mean n − n^myo, last 20 % of the run (counterpart to A5)','Stage 4 agent: record("agent", n=…, station=…) with t = auction timeslot',0,(el,lgd)=>{
+ if(!D.a9)return false;lgd.innerHTML=lg([['var(--acc)','too many chargers'],['var(--c2)','too few']]);const v=D.a9.filter(x=>x!=null),lo=Math.min(0,...v),hi=Math.max(0,...v);
+ plot(el,{n:24,y:[Math.floor(lo),Math.ceil(hi)||1],xt:hTicks,body:({X,Y,bw})=>D.a9.map((x,h)=>x==null?'':`<rect x="${X(h)+bw*.18}" y="${Y(Math.max(0,x))}" width="${bw*.64}" height="${Math.abs(Y(x)-Y(0))}" fill="${x>=0?'var(--acc)':'var(--c2)'}"/>`).join('')+`<line x1="${X(0)}" x2="${X(24)}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mut)"/>`});return true}],
+['agent','g','A7/A8 · Benchmark comparison','profit distribution and trade-off per strategy','Stage 4 agent + separate benchmark runs',0,()=>false],
+['agent','g','A10 · Hits on the revenue curve','share of rounds with argmax Q(n) = n^myo','Stage 4 agent: record("agent", q_argmax=…)',0,()=>false],
+['agent','e','A5 · Evaluation day','last simulated day: bars = n, line = requested slots, dots = n^myo, diamonds = m (right axis)','Stage 4 agent: record("agent", n=…, m=…, station=…)',1,(el,lgd)=>{
+ if(!D.a5)return false;const a=D.a5;lgd.innerHTML=lg([['var(--acc)','n agent'],['var(--c3)','requested'],['var(--c2)','n^myo']])+'<span>◆ margin</span>';
+ plot(el,{n:24,y:[0,nice(mx([a.n,a.dem,a.myo]))],y2:[0,nice(mx(a.m||[.4]))],xt:hTicks,body:({X,Y,Y2,bw})=>hTicks.map(([h])=>{let s='';const c=X(h)+bw/2;
+  if(a.n[h]!=null)s+=`<rect x="${X(h)+bw*.18}" y="${Y(a.n[h])}" width="${bw*.64}" height="${Y(0)-Y(a.n[h])}" fill="var(--acc)" opacity=".85"/>`;
+  if(a.myo[h]!=null)s+=`<circle cx="${c}" cy="${Y(a.myo[h])}" r="4" fill="var(--c2)"/>`;
+  if(a.m&&a.m[h]!=null)s+=`<path d="M${c},${Y2(a.m[h])-5}l5,5l-5,5l-5,-5z" fill="var(--bg)" stroke="var(--c2)" stroke-width="1.4"/>`;return s}).join('')+
+  `<path d="${L(a.dem.map((v,h)=>v==null?null:[X(h)+bw/2,Y(v)]).filter(Boolean))}" fill="none" stroke="var(--c3)" stroke-width="2.4"/>`});return true}],
+['agent','e','A6 · Q curve of one round','Q(n) vs. ex-post revenue curve R(n)','Stage 4 agent: record("agent", q_n=[…]) (Q values of the n branch)',0,()=>false],
+];
+
+/* ---------- layout ---------- */
+const KIND={g:['g','General','full run: results for the thesis'],e:['e','Exemplary','a single excerpt: for understanding, no general claim']};
+document.getElementById('tabs').innerHTML=SEC.map(([k,l])=>`<button data-t="${k}">${l}</button>`).join('');
+const main=document.getElementById('main');
+SEC.forEach(([k,l])=>{const sec=document.createElement('section');sec.id=k;sec.innerHTML=`<h2>${l}</h2>`;
+ ['g','e'].forEach(kd=>{const ps=P.filter(p=>p[0]===k&&p[1]===kd);if(!ps.length)return;
+  sec.insertAdjacentHTML('beforeend',`<div class="kind"><b class="${KIND[kd][0]}">${KIND[kd][1]}</b>${KIND[kd][2]}</div>`);const grid=document.createElement('div');grid.className='grid';sec.appendChild(grid);
+  ps.forEach(p=>{const c=document.createElement('div');c.className='card'+(p[5]?' wide':'');c.innerHTML=`<h3>${p[2]}</h3><p class="q">${p[3]}</p><div class="ctl"></div><div class="lg"></div><div class="fig"></div>`;grid.appendChild(c);
+   const fig=c.querySelector('.fig');let ok=false;try{ok=p[6](fig,c.querySelector('.lg'),c.querySelector('.ctl'))}catch(e){console.error(p[2],e)}
+   if(!ok){fig.className='empty';fig.textContent='No data yet. Requires: '+p[4];c.querySelector('.ctl').remove()}})});main.appendChild(sec)});
+document.getElementById('meta').textContent=`Generated ${D.meta.generated} · ${Math.round(H0/24*10)/10} simulated days · `+(D.meta.stations.length?D.meta.stations.map((s,i)=>`S${i+1} = ${s}`).join(', '):'no auction data')+' · rows: '+(Object.entries(D.meta.counts||{}).map(([k,v])=>k+' '+v).join(', ')||'keine');
+const tabs=[...document.querySelectorAll('#tabs button')],show=k=>{if(!document.getElementById(k))k='energie';tabs.forEach(b=>b.setAttribute('aria-selected',b.dataset.t===k));document.querySelectorAll('main section').forEach(s=>s.classList.toggle('on',s.id===k));draws.forEach(d=>d())};
+tabs.forEach(b=>b.onclick=()=>{history.replaceState(null,'','#'+b.dataset.t);show(b.dataset.t)});show(location.hash.slice(1));
+}
+</script>
+</body>
+</html>
