@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from market_viz import record  # MA-LS
 
 from simulation.helper.enums import PropulsionType
 from simulation.tasks.base.vehicle_task import VehicleTask
@@ -146,6 +147,8 @@ class DistributedChargingTask(VehicleTask["RideHailingVehicle"]):
                 self._cancel_queued_user_reservation("charging-abort:missed-timeslot")
                 self._pre_queuing_checkpoint.succeed()
                 vehicle.abort_charging_wait()
+                record("slots", slot_t=self._scheduled_time, station=self._charging_station.location,
+                vehicle=vehicle.uid, outcome="missed", kwh=0.0)  # MA-LS
                 self._abort()
 
         # sanity check if the physical capacity is not exhausted
@@ -192,6 +195,10 @@ class DistributedChargingTask(VehicleTask["RideHailingVehicle"]):
 
             actual_duration -= 1e-6 if actual_duration > 1e-6 else 0
 
+            if timeslot_end is not None:  # MA-LS
+                record("slots", slot_t=self._scheduled_time, station=self._charging_station.location,
+                       vehicle=vehicle.uid, kwh=self._kWh_charged,
+                       outcome="late" if self._env.now > self._scheduled_time + 1e-6 else "on_time")
             self._kWh_charged = actual_duration / 60 * self._charging_station.power
             self._estimated_completion_time = self._env.now + actual_duration
             req.charging_duration = actual_duration  # type: ignore[attr-defined]

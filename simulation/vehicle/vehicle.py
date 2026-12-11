@@ -2,6 +2,8 @@ from __future__ import annotations  # noqa: D100
 
 from abc import ABC
 from typing import TYPE_CHECKING
+from market_viz import record  # MA-LS
+from simulation.helper.exceptions import EnergyDepletedError  # MA-LS
 
 from simulation.helper.exceptions import VehicleError
 from simulation.helper.simulation_base import SimulationBase
@@ -571,7 +573,12 @@ class Vehicle(SimulationBase, ABC):
 
         self._update_position(route_segment.destination)
 
-        energy_consumed = self.energy_system.consume_for_distance(distance)
+        try:  # MA-LS
+            energy_consumed = self.energy_system.consume_for_distance(distance)
+        except EnergyDepletedError:
+            record("stranded", vehicle=self.uid, hex=str(self.position.get_region_id()))
+            raise
+        #energy_consumed = self.energy_system.consume_for_distance(distance) old
 
         self._ledger.record_distance(
             self, distance, relocation=self.state is VehicleStates.RELOCATING
