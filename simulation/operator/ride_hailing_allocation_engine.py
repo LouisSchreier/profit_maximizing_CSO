@@ -83,6 +83,10 @@ class RideHailingAllocationEngine(AllocationEngine):
                         else 0.0
                     )
                     total_distance = requested_alternative.distance + pickup_distance
+                    # MA-LS Adds distance to nearest charging station after completing the trip
+                    # MA-LS total_distance is used below to check if energy is sufficient for trip + distance to nearest charging station
+                    # Case: Vehicle free or relocating
+                    total_distance += self._to_station(user.transport_request.destination)  
                     if (
                         not vehicle.is_reserved
                         and reservable
@@ -145,6 +149,10 @@ class RideHailingAllocationEngine(AllocationEngine):
             else 0.0
         )
         total_distance = selected_transportation_alternative.distance + pickup_distance
+        # MA-LS Adds distance to nearest charging station after completing the trip
+        # MA-LS total_distance is used below to check if energy is sufficient for trip + distance to nearest charging station
+        # Case: Vehicle in serves trip
+        total_distance += self._to_station(user.transport_request.destination)
 
         self._add_request(user, selected_transportation_alternative)
         yield self._vehicles_assigned_to_users
@@ -206,3 +214,8 @@ class RideHailingAllocationEngine(AllocationEngine):
         self, user: User, vehicle_assignment: TransportationAlternative
     ) -> None:
         self._vehicle_assignment_requests.append((user, vehicle_assignment))
+
+    def _to_station(self, pos) -> float:  # MA-LS determines whether a vehicle has enough energy to reach the nearest charging station after completing the trip
+        """Distance from pos to the nearest charging station, in meters."""
+        infra = self._operator.charging_infrastructure
+        return min((pos << infra.get_charging_station_by_location(loc).centre for loc in infra.get_locations()), default=0.0)
