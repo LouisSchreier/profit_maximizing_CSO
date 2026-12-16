@@ -28,6 +28,8 @@ main{padding:8px max(4vw,16px) 48px}section{display:none}section.on{display:bloc
 .ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px;margin:4px 0}input[type=range]{width:min(320px,100%);accent-color:var(--acc)}
 table{border-collapse:collapse;width:100%;font-size:12px;margin-top:8px;border-top:1px solid #000;border-bottom:1px solid #000}th{border-bottom:1px solid #000}td,th{text-align:left;padding:4px 6px}
 .scroll{overflow-x:auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px 24px;margin:14px 0 4px;padding:12px 0;border-top:1px solid #000;border-bottom:1px solid var(--gr)}
+.kpi .l{font-size:12px;color:var(--mut)}.kpi .v{font-size:20px;font-weight:700;line-height:1.3}.kpi .u{font-size:11px;color:var(--mut);font-style:italic}
 </style>
 </head>
 <body>
@@ -63,6 +65,7 @@ function plot(el,oo){const draw=()=>{const W=el.clientWidth,H=el.clientHeight;if
  xt.forEach(([v,l],i)=>{if(i%st)return;s+=`<text x="${o.n?X(v)+bw/2:X(v)}" y="${H-7}" text-anchor="${!o.n&&i===xt.length-1?'end':'middle'}" class="tk">${l}</text>`});
  s+=o.body({X,Y,Y2,bw,iw,ih,m,W,H})+`<line x1="${m.l}" x2="${W-m.r}" y1="${m.t+ih}" y2="${m.t+ih}" class="ax"/>`;
  if(o.xl)s+=`<text x="${W-m.r}" y="${m.t+ih-6}" text-anchor="end" class="tk">${o.xl}</text>`;
+ if(o.yl)s+=`<text x="${m.l+6}" y="${m.t+11}" class="tk" font-style="italic">${o.yl}</text>`;
  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}">${s}</svg>`};new ResizeObserver(draw).observe(el);draws.push(draw);return draw}
 
 function heat(el,rows,v,d,lab=fmt){const draw=()=>{const W=el.clientWidth,H=el.clientHeight;if(!W)return;
@@ -78,67 +81,104 @@ const range2=a=>{const v=a.filter(x=>x!=null);return [Math.min(...v),Math.max(..
 const stepLine=(a,X,Y)=>{let p='';a.forEach((v,h)=>{if(v==null)return;p+=`M${X(h)},${Y(v)}H${X(h+1)}`});return p};
 const pout=(X,Y,x0,x1)=>D.meta.p_out!=null?`<line x1="${X(x0)}" x2="${X(x1)}" y1="${Y(D.meta.p_out)}" y2="${Y(D.meta.p_out)}" stroke="var(--c2)" stroke-dasharray="5 4"/>`:'';
 const H0=D.meta.hours||24;
+const BU=D.p3x==='distance'?'Bid (unitless)':'EUR per charger and slot',KW='EUR/kWh';
 
 /* ---------- panels: [section, kind g|e, title, question, need, wide, fn(fig, legend, ctl) -> bool] ---------- */
 const P=[
 ['energie','g','1 · Spot price profile','hourly mean, weekday and weekend, full run','Stage 1 energy price: record("prices", spot=…)',0,(el,lgd)=>{
  if(!D.p1)return false;lgd.innerHTML=lg([['var(--acc)','Weekday'],['var(--c3)','Weekend'],['var(--c2)','p_out']]);
  const ym=nice(Math.max(mx([D.p1.wd,D.p1.we]),D.meta.p_out||0)*1.05);
- plot(el,{x:[0,24],y:[0,ym],xt:[0,4,8,12,16,20,24].map(h=>[h,hh(h%24)]),yf:fmt,body:({X,Y})=>`<path d="${stepLine(D.p1.we,X,Y)}" stroke="var(--c3)" stroke-width="2" fill="none"/><path d="${stepLine(D.p1.wd,X,Y)}" stroke="var(--acc)" stroke-width="2.5" fill="none"/>`+pout(X,Y,0,24)});return true}],
+ plot(el,{x:[0,24],y:[0,ym],xt:[0,4,8,12,16,20,24].map(h=>[h,hh(h%24)]),yl:KW,yf:fmt,body:({X,Y})=>`<path d="${stepLine(D.p1.we,X,Y)}" stroke="var(--c3)" stroke-width="2" fill="none"/><path d="${stepLine(D.p1.wd,X,Y)}" stroke="var(--acc)" stroke-width="2.5" fill="none"/>`+pout(X,Y,0,24)});return true}],
 ['energie','g','2 · Published energy price','p_spot with margin m stacked, full run','Stage 1 energy price: record("prices", spot=…, margin=…)',0,(el,lgd)=>{
  if(!D.p2)return false;lgd.innerHTML=lg([['var(--c3)','p_spot'],['var(--acc)','Margin m'],['var(--c2)','p_out']]);
  const ym=nice(Math.max(mx(D.p2.map(r=>r[1]+r[2])),D.meta.p_out||0)*1.05);
- plot(el,{x:[0,H0],y:[0,ym],xt:dayTicks(H0),body:({X,Y})=>{const a=D.p2.map(r=>[X(r[0]),Y(r[1])]),b=D.p2.map(r=>[X(r[0]),Y(r[1]+r[2])]);
+ plot(el,{x:[0,H0],y:[0,ym],xt:dayTicks(H0),yl:KW,body:({X,Y})=>{const a=D.p2.map(r=>[X(r[0]),Y(r[1])]),b=D.p2.map(r=>[X(r[0]),Y(r[1]+r[2])]);
   return `<path d="${L(a)}L${a.at(-1)[0]},${Y(0)}L${a[0][0]},${Y(0)}Z" fill="var(--c3)" opacity=".55"/><path d="${L(b)}L${[...a].reverse().map(p=>p.join(',')).join('L')}Z" fill="var(--acc)" opacity=".85"/>`+pout(X,Y,0,H0)}});return true}],
 
 ['flotten','g','3 · Bid decomposition','all individual bids vs. urgency uᵥ (from stage 2, before vs. distance); hollow = reduced by demand reduction','Base: record("bid_detail", …) in get_bid',0,(el,lgd)=>{
  if(!D.p3)return false;const fl=[...new Set(D.p3.map(r=>r[2]))];lgd.innerHTML=lg(fl.map((f,i)=>[COL[i%6],FL(f)]))+'<span>hollow = reduced</span>';
- const isU=D.p3x==='u',x1=isU?1:nice(mx(D.p3.map(r=>r[0])));plot(el,{x:[0,x1],y:[0,nice(mx(D.p3.map(r=>r[1])))],xt:[0,.25,.5,.75,1].map(v=>[v*x1,fmt(v*x1)]),xl:isU?'Urgency uᵥ':'Distance to station (m)',body:({X,Y})=>D.p3.map(r=>{const c=COL[fl.indexOf(r[2])%6];return `<circle cx="${X(r[0])}" cy="${Y(r[1])}" r="3" fill="${r[3]?'none':c}" stroke="${c}" opacity=".75"/>`}).join('')});return true}],
+ const isU=D.p3x==='u',x1=isU?1:nice(mx(D.p3.map(r=>r[0])));plot(el,{x:[0,x1],y:[0,nice(mx(D.p3.map(r=>r[1])))],xt:[0,.25,.5,.75,1].map(v=>[v*x1,fmt(v*x1)]),xl:isU?'Urgency uᵥ':'Distance to station (m)',yl:BU,body:({X,Y})=>D.p3.map(r=>{const c=COL[fl.indexOf(r[2])%6];return `<circle cx="${X(r[0])}" cy="${Y(r[1])}" r="3" fill="${r[3]?'none':c}" stroke="${c}" opacity=".75"/>`}).join('')});return true}],
 ['flotten','g','4 · Bids by hour','median and quartiles of bid prices per bidder, across all days','Base: record_auction',0,(el,lgd)=>{
  if(!D.p4)return false;const bs=Object.keys(D.p4);lgd.innerHTML=lg(bs.map((b,i)=>[COL[i%6],FL(b)]));
- plot(el,{n:24,y:[0,nice(mx(Object.values(D.p4)))],xt:hTicks,body:({X,Y,bw})=>bs.map((b,i)=>D.p4[b].map((q,h)=>{if(!q)return'';const x=X(h)+bw*(i+1)/(bs.length+1),c=COL[i%6];
+ plot(el,{n:24,y:[0,nice(mx(Object.values(D.p4)))],xt:hTicks,yl:BU,body:({X,Y,bw})=>bs.map((b,i)=>D.p4[b].map((q,h)=>{if(!q)return'';const x=X(h)+bw*(i+1)/(bs.length+1),c=COL[i%6];
   return `<line x1="${x}" x2="${x}" y1="${Y(q[0])}" y2="${Y(q[2])}" stroke="${c}" stroke-width="${Math.max(3,bw*.15)}" opacity=".35"/><line x1="${x-bw*.1}" x2="${x+bw*.1}" y1="${Y(q[1])}" y2="${Y(q[1])}" stroke="${c}" stroke-width="2.5"/>`}).join('')).join('')});return true}],
+['flotten','g','3b · Total willingness to pay per kWh','same bids as panel 3: slot bid / planned energy E + energy price p; dashed = p_out (no bid can exceed it)','Base: record("bid_detail", …, energy=…, p=…)',0,(el,lgd)=>{
+ if(!D.p3k||!D.p3k.length)return false;const fl=[...new Set(D.p3k.map(r=>r[4]))],isU=D.p3x==='u';
+ lgd.innerHTML=lg(fl.map((f,i)=>[COL[i%6],FL(f)]))+'<span>hollow = reduced</span>'+(D.meta.p_out!=null?'<span>dashed = p_out</span>':'');
+ const pts=D.p3k.filter(r=>r[2]>0).map(r=>[r[0],r[1]/r[2]+r[3],r[4],r[5]]),x1=isU?1:nice(mx(pts.map(r=>r[0]))),ym=nice(Math.max(mx(pts.map(r=>r[1])),D.meta.p_out||0)*1.05);
+ plot(el,{x:[0,x1],y:[0,ym],xt:[0,.25,.5,.75,1].map(v=>[v*x1,fmt(v*x1)]),xl:isU?'Urgency uᵥ':'Distance to station (m)',yl:KW,
+  body:({X,Y})=>pts.map(r=>{const c=COL[fl.indexOf(r[2])%6];return `<circle cx="${X(r[0])}" cy="${Y(r[1])}" r="3" fill="${r[3]?'none':c}" stroke="${c}" opacity=".75"/>`}).join('')+pout(X,Y,0,x1)});return true}],
+['flotten','g','15 · Charging cost vs. outside option','per fleet, full run: paid = clearing prices of all won slots + p(h)·kWh + outside charging at p_out; counterfactual = all charged kWh at p_out (static, same energy)','Base: record("slots", …, fleet=…) + record_auction + P_OUT',0,(el,lgd)=>{
+ if(!D.p15)return false;const fl=Object.keys(D.p15);lgd.innerHTML=lg([['var(--c2)','Slot payments'],['var(--acc)','Energy p(h)·kWh'],['#0f9d8a','Outside charging (p_out)'],['var(--c3)','all energy at p_out']]);
+ plot(el,{n:fl.length,y:[0,nice(mx(fl.map(f=>[D.p15[f].slot+D.p15[f].energy+(D.p15[f].outside||0),D.p15[f].out])))],xt:fl.map((f,i)=>[i,FL(f)]),yl:'EUR',body:({X,Y,bw})=>fl.map((f,i)=>{const d=D.p15[f],a=d.slot,b=d.energy,o=d.outside||0;
+  return `<rect x="${X(i)+bw*.15}" y="${Y(a)}" width="${bw*.32}" height="${Y(0)-Y(a)}" fill="var(--c2)"/><rect x="${X(i)+bw*.15}" y="${Y(a+b)}" width="${bw*.32}" height="${Y(a)-Y(a+b)}" fill="var(--acc)"/><rect x="${X(i)+bw*.15}" y="${Y(a+b+o)}" width="${bw*.32}" height="${Y(a+b)-Y(a+b+o)}" fill="#0f9d8a"/><rect x="${X(i)+bw*.53}" y="${Y(d.out)}" width="${bw*.32}" height="${Y(0)-Y(d.out)}" fill="var(--c3)"/>`}).join('')});return true}],
 ['flotten','g','5 · Charging demand','charging candidates (solid) and bidding vehicles (dashed) per fleet, full run','Base: record("demand", …) in get_bid + record_auction',1,(el,lgd)=>{
  if(!D.p5)return false;const fl=Object.keys(D.p5);lgd.innerHTML=lg(fl.map((f,i)=>[COL[i%6],FL(f)]))+'<span>solid = candidates, dashed = bidding</span>';
  plot(el,{x:[0,H0],y:[0,nice(mx(fl.map(f=>[(D.p5[f].cand||[]).map(r=>r[1]),(D.p5[f].bid||[]).map(r=>r[1])])))],xt:dayTicks(H0),body:({X,Y})=>fl.map((f,i)=>{const c=COL[i%6],z=k=>(D.p5[f][k]||[]).map(r=>[X(r[0]),Y(r[1])]);
   return `<path d="${L(z('cand'))}" fill="none" stroke="${c}" stroke-width="1.8"/><path d="${L(z('bid'))}" fill="none" stroke="${c}" stroke-width="1.4" stroke-dasharray="4 3"/>`}).join('')});return true}],
 ['flotten','g','6 · Payment cap','total payment per kWh = clearing price/kWh + p(h), per charged slot','Stage 1 energy price + base hooks slots and record_auction',0,(el,lgd)=>{
  if(!D.p6)return false;lgd.innerHTML=lg([['var(--acc)','Payment per kWh'],['var(--c2)','p_out']]);
- plot(el,{x:[0,H0],y:[0,nice(Math.max(mx(D.p6.map(r=>r[1])),D.meta.p_out||0)*1.05)],xt:dayTicks(H0),body:({X,Y})=>D.p6.map(r=>`<circle cx="${X(r[0])}" cy="${Y(r[1])}" r="2.5" fill="var(--acc)" opacity=".7"/>`).join('')+pout(X,Y,0,H0)});return true}],
+ plot(el,{x:[0,H0],y:[0,nice(Math.max(mx(D.p6.map(r=>r[1])),D.meta.p_out||0)*1.05)],xt:dayTicks(H0),yl:KW,body:({X,Y})=>D.p6.map(r=>`<circle cx="${X(r[0])}" cy="${Y(r[1])}" r="2.5" fill="var(--acc)" opacity=".7"/>`).join('')+pout(X,Y,0,H0)});return true}],
+['flotten','g','6b · Willingness to pay over time','total willingness to pay per kWh of every bid (panel 3b) = slot bid / E + p(h), by time of the bid; counterpart to panel 6','Base: record("bid_detail", …, energy=…, p=…)',0,(el,lgd)=>{
+ if(!D.p6b||!D.p6b.length)return false;lgd.innerHTML=lg([['var(--acc)','Willingness to pay per kWh'],['var(--c2)','p_out']]);
+ plot(el,{x:[0,H0],y:[0,nice(Math.max(mx(D.p6b.map(r=>r[1])),D.meta.p_out||0)*1.05)],xt:dayTicks(H0),yl:KW,body:({X,Y})=>D.p6b.map(r=>`<circle cx="${X(r[0])}" cy="${Y(r[1])}" r="2.5" fill="var(--acc)" opacity=".7"/>`).join('')+pout(X,Y,0,H0)});return true}],
 
+['flotten','g','16 · Learned profit rates by zone','profit rate r_f per H3 zone learned in the warm-up (EUR per vehicle-hour); colour intensity = height; ◆ = hexagon of a charging station; dashed = simulation area; click a zone for its daily profile','Base: record("rates", …) at the end of the warm-up (RATE_LEARNING_END)',1,(el,lgd,ctl)=>{
+ const M=D.m1;if(!M||!M.r||!Object.keys(M.r).length)return false;const fls=Object.keys(M.r);
+ ctl.innerHTML=`<select>${fls.map(f=>`<option value="${f}">${FL(f)}</option>`).join('')}</select><select><option value="0">Weekday</option><option value="1">Weekend</option></select><select><option value="m">daily mean</option>${hTicks.map(([h,l])=>`<option value="${h}">${l}:00</option>`).join('')}</select>`;
+ const [sf,sw,sh]=ctl.children;let sel=null;
+ const cap=document.createElement('p');cap.className='q';cap.style.marginTop='10px';cap.textContent='Click a zone: profit rate over the day (blue = weekday, grey = weekend).';
+ const det=document.createElement('div');det.className='fig';el.after(cap);cap.after(det);
+ const pts=[...Object.values(M.hex).flat(),...(M.bbox||[])],lng0=Math.min(...pts.map(p=>p[0])),lng1=Math.max(...pts.map(p=>p[0])),lat0=Math.min(...pts.map(p=>p[1])),lat1=Math.max(...pts.map(p=>p[1]));
+ const kx=Math.cos((lat0+lat1)/2*Math.PI/180),aw=(lng1-lng0)*kx||1,ah=(lat1-lat0)||1;
+ const val=z=>{const a=((M.r[sf.value]||{})[sw.value]||{})[z];if(!a)return null;if(sh.value==='m'){const v=a.filter(x=>x!=null);return v.length?v.reduce((s,x)=>s+x,0)/v.length:null}return a[+sh.value]??null};
+ const ddraw=plot(det,()=>{const f=M.r[sf.value]||{},a=sel?(f['0']||{})[sel]||[]:[],b=sel?(f['1']||{})[sel]||[]:[];
+  return {x:[0,24],y:[0,nice(Math.max(mx([a,b]),1e-6)*1.05)],xt:[0,4,8,12,16,20,24].map(h=>[h,hh(h%24)]),yl:'EUR per vehicle-hour',xl:sel?sel+(M.st.includes(sel)?' ('+S(sel)+')':''):'no zone selected',
+   body:({X,Y})=>`<path d="${stepLine(b,X,Y)}" stroke="var(--c3)" stroke-width="2" fill="none"/><path d="${stepLine(a,X,Y)}" stroke="var(--acc)" stroke-width="2.5" fill="none"/>`}});
+ const draw=()=>{const W=el.clientWidth;if(!W)return;const H=Math.round(W*ah/aw);if(el.style.height!==H+'px')el.style.height=H+'px';const sc=W/aw,P=p=>((p[0]-lng0)*kx*sc).toFixed(1)+','+((lat1-p[1])*sc).toFixed(1),poly=a=>a.map(P).join(' ');
+  const vs=Object.keys(M.hex).map(val).filter(v=>v!=null),lo=vs.length?Math.min(...vs):0,hi=vs.length?Math.max(...vs):1;let s='';
+  for(const [z,pg] of Object.entries(M.hex)){const v=val(z),pc=v==null?0:cl((v-lo)/((hi-lo)||1),0,1)*100;
+   s+=`<polygon data-z="${z}" points="${poly(pg)}" style="fill:${v==null?'#f6f6f6':`color-mix(in srgb,var(--acc) ${pc.toFixed(0)}%,#eef1f6)`};stroke:${z===sel?'#c9831e':'#fff'};stroke-width:${z===sel?3:1};cursor:pointer"><title>${z}${M.st.includes(z)?' ('+S(z)+')':''} · ${v==null?'no data':fmt(v)+' EUR per vehicle-hour'}</title></polygon>`}
+  if(M.bbox)s+=`<polygon points="${poly(M.bbox)}" fill="none" stroke="var(--mut)" stroke-width="1.2" stroke-dasharray="6 4" pointer-events="none"/>`;
+  M.st.forEach(z=>{const pg=M.hex[z],c=pg.reduce((a,p)=>[a[0]+p[0]/pg.length,a[1]+p[1]/pg.length],[0,0]),[x,y]=P(c).split(',').map(Number);
+   s+=`<polygon points="${poly(pg)}" fill="none" stroke="#000" stroke-width="2" pointer-events="none"/><path d="M${x},${y-6}l6,6l-6,6l-6,-6z" fill="#fff" stroke="#000" stroke-width="1.5" pointer-events="none"/><text x="${x+9}" y="${y+4}" class="tk" font-weight="700" pointer-events="none">${S(z)}</text>`});
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}">${s}</svg>`;
+  lgd.innerHTML=`<span>${fmt(lo)}</span><span><i style="width:140px;background:linear-gradient(90deg,#eef1f6,var(--acc))"></i></span><span>${fmt(hi)} EUR per vehicle-hour</span><span>◆ = charging station</span>`+(M.bbox?'<span>dashed = simulation area</span>':'');
+  el.querySelectorAll('polygon[data-z]').forEach(p=>p.onclick=()=>{sel=p.dataset.z;draw();ddraw()})};
+ [sf,sw,sh].forEach(x=>x.onchange=()=>{draw();ddraw()});new ResizeObserver(draw).observe(el);draws.push(draw);return true}],
 ['auktion','g','8 · Clearing price over time','per station, thin = rounds, thick = moving average over 24 rounds','Base: record_auction',1,(el,lgd)=>{
  if(!D.p8)return false;const ss=Object.keys(D.p8);lgd.innerHTML=lg(ss.map((s,i)=>[COL[i%6],S(s)]));
  const ma=a=>a.map((_,i)=>{const w=a.slice(Math.max(0,i-23),i+1);return [a[i][0],w.reduce((x,r)=>x+r[1],0)/w.length]});
- plot(el,{x:[0,H0],y:[0,nice(mx(Object.values(D.p8).map(a=>a.map(r=>r[1]))))],xt:dayTicks(H0),body:({X,Y})=>ss.map((s,i)=>{const c=COL[i%6],z=a=>a.map(r=>[X(r[0]),Y(r[1])]);
+ plot(el,{x:[0,H0],y:[0,nice(mx(Object.values(D.p8).map(a=>a.map(r=>r[1]))))],xt:dayTicks(H0),yl:BU,body:({X,Y})=>ss.map((s,i)=>{const c=COL[i%6],z=a=>a.map(r=>[X(r[0]),Y(r[1])]);
   return `<path d="${L(z(D.p8[s]))}" fill="none" stroke="${c}" opacity=".25"/><path d="${L(z(ma(D.p8[s])))}" fill="none" stroke="${c}" stroke-width="2.2"/>`}).join('')});return true}],
 ['auktion','g','9 · Supply and demand by hour','sum over stations, averaged across days; line = bid-to-cover (right axis)','Base: record_auction',0,(el,lgd)=>{
  if(!D.p9)return false;lgd.innerHTML=lg([['var(--c3)','requested'],['var(--acc)','offered'],['var(--c2)','Bid-to-Cover']]);
  const b2c=D.p9.offered.map((o,h)=>o?D.p9.demanded[h]/o:null);
  plot(el,{n:24,y:[0,nice(mx([D.p9.offered,D.p9.demanded]))],y2:[0,nice(mx(b2c))],xt:hTicks,body:({X,Y,Y2,bw})=>hTicks.map(([h])=>{const d=D.p9.demanded[h]||0,o=D.p9.offered[h]||0;
   return `<rect x="${X(h)+bw*.1}" y="${Y(d)}" width="${bw*.4}" height="${Y(0)-Y(d)}" fill="var(--c3)"/><rect x="${X(h)+bw*.5}" y="${Y(o)}" width="${bw*.4}" height="${Y(0)-Y(o)}" fill="var(--acc)"/>`}).join('')+`<path d="${L(b2c.map((v,h)=>v==null?null:[X(h)+bw/2,Y2(v)]).filter(Boolean))}" fill="none" stroke="var(--c2)" stroke-width="2"/>`});return true}],
-['auktion','g','10 · Price heatmap','mean clearing price per station and hour','Base: record_auction',0,el=>{
+['auktion','g','10 · Price heatmap',`mean clearing price per station and hour (${BU})`,'Base: record_auction',0,el=>{
  if(!D.p10||!D.p10.length)return false;el.style.minHeight=Math.max(120,D.p10.length*30+40)+'px';const r=range2(D.p10.flat());heat(el,D.meta.stations.map(s=>S(s)),D.p10,r);return true}],
 ['auktion','g','11 · CSO revenue per day','slot revenue (clearing price × allocations) and margin revenue (m × charged kWh)','Base: record_auction; margin from stage 1',0,(el,lgd)=>{
  if(!D.p11)return false;lgd.innerHTML=lg([['var(--c2)','Slot revenue'],['var(--acc)','Margin m·E']]);const n=D.p11.days.length,tot=D.p11.slot.map((v,i)=>v+(D.p11.margin[i]||0));
- plot(el,{n,y:[0,nice(mx(tot))],xt:D.p11.days.map((d,i)=>[i,'Day '+d]),body:({X,Y,bw})=>D.p11.days.map((_,i)=>{const a=D.p11.slot[i],b=D.p11.margin[i]||0;
+ plot(el,{n,y:[0,nice(mx(tot))],xt:D.p11.days.map((d,i)=>[i,'Day '+d]),yl:'EUR',body:({X,Y,bw})=>D.p11.days.map((_,i)=>{const a=D.p11.slot[i],b=D.p11.margin[i]||0;
   return `<rect x="${X(i)+bw*.2}" y="${Y(a)}" width="${bw*.6}" height="${Y(0)-Y(a)}" fill="var(--c2)"/><rect x="${X(i)+bw*.2}" y="${Y(a+b)}" width="${bw*.6}" height="${Y(a)-Y(a+b)}" fill="var(--acc)"/>`}).join('')});return true}],
 ['auktion','g','12 · Allocations per bidder','share of allocations vs. share of requested slots, per bidder and station; diagonal = proportional','Base: record_auction',1,(el,lgd)=>{
  const p=(D.p12||[]).filter(r=>r[2]!=null&&r[3]!=null);if(!p.length)return false;const bs=[...new Set(p.map(r=>r[1]))];lgd.innerHTML=lg(bs.map((b,i)=>[COL[i%6],FL(b)]));
  plot(el,{x:[0,1],y:[0,1],xt:[0,.25,.5,.75,1].map(v=>[v,Math.round(v*100)+' %']),xl:'Share of requested slots',body:({X,Y})=>`<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--mut)" stroke-dasharray="4 4"/>`+
   p.map(r=>`<circle cx="${X(r[2])}" cy="${Y(r[3])}" r="6" fill="${COL[bs.indexOf(r[1])%6]}"/><text x="${X(r[2])+9}" y="${Y(r[3])+4}" class="tk">${S(r[0])}</text>`).join('')});return true}],
-['auktion','e','7 · Bid ladder of one round','a single round: bids in descending order, line at n, clearing price = n-th highest bid','Base: record_auction',1,(el,lgd,ctl)=>{
+['auktion','e','7 · Bid ladder of one round','a single round: bids in descending order, dashed line at n, solid line = clearing price set by the auction','Base: record_auction',1,(el,lgd,ctl)=>{
  if(!D.p7||!D.p7.length)return false;lgd.innerHTML=lg([['var(--acc)','Allocated'],['var(--c3)','Rejected'],['var(--c2)','Clearing price']]);
  const ss=[...new Set(D.p7.map(r=>r.s))];ctl.innerHTML=`<select>${ss.map(s=>`<option value="${s}">${S(s)} (${s})</option>`).join('')}</select><input type="range" min="0" value="0"><span></span>`;
  const [sel,rng,lab]=ctl.children;let cur=[];const upd=()=>{cur=D.p7.filter(r=>r.s===sel.value);rng.max=cur.length-1;if(+rng.value>cur.length-1)rng.value=cur.length-1};
- const draw=plot(el,()=>{const r=cur[+rng.value];if(!r)return null;const b=r.b.length?r.b:[0],n=Math.min(r.n,b.length),c=n?b[n-1]:0;
+ const draw=plot(el,()=>{const r=cur[+rng.value];if(!r)return null;const b=r.b.length?r.b:[0],n=Math.min(r.n,b.length),c=r.cp!=null?r.cp:(n?b[n-1]:0);
   lab.textContent=`Day ${Math.floor(r.t/24)}, ${hh(Math.floor(r.t%24))}:${hh(Math.round(r.t%1*60))} · ${r.b.length} bids · n = ${r.n} · clearing price ≈ ${fmt(c)}`;
-  return {n:b.length,y:[0,nice(mx(b))],xt:b.map((_,i)=>[i,i+1]),body:({X,Y,bw})=>b.map((v,i)=>`<rect x="${X(i)+bw*.1}" y="${Y(v)}" width="${bw*.8}" height="${Y(0)-Y(v)}" fill="${i<n?'var(--acc)':'var(--c3)'}"/>`).join('')+
+  return {n:b.length,y:[0,nice(mx(b))],xt:b.map((_,i)=>[i,i+1]),yl:BU,body:({X,Y,bw})=>b.map((v,i)=>`<rect x="${X(i)+bw*.1}" y="${Y(v)}" width="${bw*.8}" height="${Y(0)-Y(v)}" fill="${i<n?'var(--acc)':'var(--c3)'}"/>`).join('')+
    `<line x1="${X(0)}" x2="${X(b.length)}" y1="${Y(c)}" y2="${Y(c)}" stroke="var(--c2)"/><line x1="${X(n)}" x2="${X(n)}" y1="${Y(0)}" y2="10" stroke="var(--c2)" stroke-dasharray="4 4"/>`}});
  sel.onchange=()=>{rng.value=0;upd();draw()};rng.oninput=draw;upd();return true}],
 
 ['slots','g','13 · Slot outcome by hour','summed over the full run','Base: record("slots", …) in DistributedChargingTask',1,(el,lgd)=>{
- if(!D.p13&&!D.p13u)return false;const k=[['on_time','on time','var(--c2)'],['late','late','var(--c4)'],['missed','missed','var(--acc)'],['un','not allocated','var(--c3)']];lgd.innerHTML=lg(k.map(x=>[x[2],x[1]]));
- const v=h=>[...(D.p13?[D.p13.on_time[h],D.p13.late[h],D.p13.missed[h]]:[0,0,0]),(D.p13u||[])[h]].map(x=>x||0);
+ if(!D.p13&&!D.p13u)return false;const k=[['on_time','on time','var(--c2)'],['late','late','var(--c4)'],['missed','missed','var(--acc)'],['unused','won, not used','#c9831e'],['un','not allocated','var(--c3)'],['outside','outside (p_out, not auction)','#0f9d8a']];lgd.innerHTML=lg(k.map(x=>[x[2],x[1]]));
+ const v=h=>[...(D.p13?[D.p13.on_time[h],D.p13.late[h],D.p13.missed[h],(D.p13.unused||[])[h]]:[0,0,0,0]),(D.p13u||[])[h],D.p13?(D.p13.outside||[])[h]:0].map(x=>x||0);
  plot(el,{n:24,y:[0,nice(mx(hTicks.map(([h])=>v(h).reduce((a,b)=>a+b,0))))],xt:hTicks,body:({X,Y,bw})=>hTicks.map(([h])=>{let a=0;return v(h).map((x,i)=>{const y0=Y(a),y1=Y(a+x);a+=x;return `<rect x="${X(h)+bw*.12}" y="${y1}" width="${bw*.76}" height="${y0-y1}" fill="${k[i][2]}"/>`}).join('')}).join('')});return true}],
 ['slots','g','14 · Blocked and stranded vehicles','per round, without charging slot. Blocked (solid): energy below reserve, no more trips. Stranded (dashed): additionally, nearest station out of reach. Legend = vehicle-hours. Table: actual depletions (special case)','Base: record("demand", …, blocked=…, stranded=…) in get_bid',1,(el,lgd)=>{
  if(!D.p14&&!D.p14t)return false;
@@ -182,6 +222,7 @@ const KIND={g:['g','General','full run: results for the thesis'],e:['e','Exempla
 document.getElementById('tabs').innerHTML=SEC.map(([k,l])=>`<button data-t="${k}">${l}</button>`).join('');
 const main=document.getElementById('main');
 SEC.forEach(([k,l])=>{const sec=document.createElement('section');sec.id=k;sec.innerHTML=`<h2>${l}</h2>`;
+ const kp=(D.kpi||{})[k];if(kp&&kp.length)sec.insertAdjacentHTML('beforeend',`<div class="kpis">${kp.map(([lb,v,u])=>`<div class="kpi"><div class="l">${lb}</div><div class="v">${v}</div><div class="u">${u||''}</div></div>`).join('')}</div>`);
  ['g','e'].forEach(kd=>{const ps=P.filter(p=>p[0]===k&&p[1]===kd);if(!ps.length)return;
   sec.insertAdjacentHTML('beforeend',`<div class="kind"><b class="${KIND[kd][0]}">${KIND[kd][1]}</b>${KIND[kd][2]}</div>`);const grid=document.createElement('div');grid.className='grid';sec.appendChild(grid);
   ps.forEach(p=>{const c=document.createElement('div');c.className='card'+(p[5]?' wide':'');c.innerHTML=`<h3>${p[2]}</h3><p class="q">${p[3]}</p><div class="ctl"></div><div class="lg"></div><div class="fig"></div>`;grid.appendChild(c);

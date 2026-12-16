@@ -103,3 +103,9 @@ def create_market_viz(simulation: Simulation, *, force: bool = False) -> MarketR
     _REC = MarketRecorder(simulation.sim.env, OUTPUT_DIR / run_id, settings)
     logger.info("market_viz enabled, output: %s", _REC.out_dir)
     return _REC
+
+
+def set_setting(key: str, value: Any) -> None:
+    """Set a report setting from the simulation (e.g. P_OUT, LATE_MINUTES, BOUNDARY_GEOJSON in ridehailing_shared_charging_operations)."""
+    if _REC is not None:
+        _REC.settings[key] = value
