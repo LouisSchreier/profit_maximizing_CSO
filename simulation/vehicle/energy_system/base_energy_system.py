@@ -34,10 +34,13 @@ class EnergySystem(SimulationBase, ABC):
         self._energy_consumption = vehicle_config.ENERGY_CONSUMPTION_PER_KM
         self._capacity = vehicle_config.ENERGY_CAPACITY
 
-        initial_charge_ratio = vehicle_config.INITIAL_CHARGE_RATIO
-        if initial_charge_ratio is None:
-            initial_charge_ratio = 1.0
-        self._current_energy = self._capacity * initial_charge_ratio
+        lo, hi = vehicle_config.INITIAL_CHARGE_RANGE  # MA-LS
+        self._current_energy = self._capacity * float(sim.random_manager.uniform(lo, hi, component="INITIAL_SOC"))
+#old
+        # initial_charge_ratio = vehicle_config.INITIAL_CHARGE_RATIO
+        # if initial_charge_ratio is None:
+        #     initial_charge_ratio = 1.0
+        
 
         self._lifetime_energy_consumed = 0.0
         self._lifetime_emissions = 0.0
@@ -74,6 +77,11 @@ class EnergySystem(SimulationBase, ABC):
     def capacity(self) -> float:
         """Maximum energy capacity."""
         return self._capacity
+
+    @property
+    def reserve_energy(self) -> float:
+        """Configured energy reserve (kWh), held back from normal operation."""
+        return self._default_buffer
 
     @property
     def energy_consumption_per_km(self) -> float:
