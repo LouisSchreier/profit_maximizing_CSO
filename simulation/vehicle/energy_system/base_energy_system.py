@@ -34,12 +34,14 @@ class EnergySystem(SimulationBase, ABC):
         self._energy_consumption = vehicle_config.ENERGY_CONSUMPTION_PER_KM
         self._capacity = vehicle_config.ENERGY_CAPACITY
 
-        lo, hi = vehicle_config.INITIAL_CHARGE_RANGE  # MA-LS
-        self._current_energy = self._capacity * float(sim.random_manager.uniform(lo, hi, component="INITIAL_SOC"))
-#old
-        # initial_charge_ratio = vehicle_config.INITIAL_CHARGE_RATIO
-        # if initial_charge_ratio is None:
-        #     initial_charge_ratio = 1.0
+        # MA-LS: draw each vehicle's initial SoC uniformly from INITIAL_CHARGE_RANGE
+        soc_min, soc_max = vehicle_config.INITIAL_CHARGE_RANGE
+        initial_soc = (
+            soc_min
+            if soc_min == soc_max  # fixed start SoC, no random draw
+            else float(sim.random_manager.uniform(soc_min, soc_max, component="INITIAL_SOC"))
+        )
+        self._current_energy = self._capacity * initial_soc
         
 
         self._lifetime_energy_consumed = 0.0
