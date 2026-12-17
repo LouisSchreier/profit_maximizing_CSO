@@ -582,7 +582,7 @@ class RideHailingUncoordinatedChargingOperationsConfig(RideHailingOperationsConf
 class RideHailingSharedChargingOperationsConfig(RideHailingOperationsConfig):
     """Configuration for shared, coordinated charging operations."""
     # MA-LS: bidding strategy
-    BIDDING_STRATEGY: Literal["distance", "value"] = "distance"
+    BIDDING_STRATEGY: Literal["distance", "value"] = "value"
     OUTSIDE_PRICE_PER_KWH: float = Field(default=0.40, ge=0)  # p_out
     URGENCY_EXPONENT: float = Field(default=3.0, gt=0)  # gamma
     MIN_CHARGE_MINUTES: float = Field(default=5, ge=0)
