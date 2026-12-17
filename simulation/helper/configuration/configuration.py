@@ -586,7 +586,7 @@ class RideHailingSharedChargingOperationsConfig(RideHailingOperationsConfig):
     OUTSIDE_PRICE_PER_KWH: float = Field(default=0.40, ge=0)  # p_out
     URGENCY_EXPONENT: float = Field(default=3.0, gt=0)  # gamma
     MIN_CHARGE_MINUTES: float = Field(default=5, ge=0)
-    BID_SHADING: float = Field(default=1.0, ge=0, le=1)  # alpha
+    BID_SHADING: float = Field(default=1.0, gt=0)  # alpha: <1 shades down, >1 shades up
     RATE_LEARNING_START: int = 1440         # MA-LS: skip the start-up transient (24 h)
     RATE_LEARNING_END: int | None = None   # MA-LS: end of warm-up, rates frozen afterwards
     FALLBACK_TRIP_DISTANCE_M: float = Field(default=5000, gt=0)
