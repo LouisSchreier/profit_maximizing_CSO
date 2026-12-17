@@ -192,7 +192,12 @@ class RideHailingSearchEngine(SearchEngine):
             )
             if car.current_request is not None
             and car.energy_system.has_enough_energy(
-                (car.current_request.origin << car.current_request.destination)
+                # distance to finish current request is already included in predicted energy, 
+                # so we only need to add the distance from the current request's destination to the trip origin, 
+                # the trip distance, and the distance to the nearest charging station
+                # Go: base_energy_system.py --> has_enough_energy() --> self.predicted_energy 
+                # --> vehicle_sessions.py --> _set_session_predictions --> ride_hailing_trip_task.py --> get_predicted_energy_delta(): energy for pickup & transport (negative)
+                #(car.current_request.origin << car.current_request.destination)
                 + (car.current_request.destination << origin)
                 + trip_distance_m
                 + to_station_m  # MA-LS
