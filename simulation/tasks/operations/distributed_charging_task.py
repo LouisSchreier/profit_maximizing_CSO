@@ -148,7 +148,8 @@ class DistributedChargingTask(VehicleTask["RideHailingVehicle"]):
                 self._pre_queuing_checkpoint.succeed()
                 vehicle.abort_charging_wait()
                 record("slots", slot_t=self._scheduled_time, station=self._charging_station.location,
-                vehicle=vehicle.uid, outcome="missed", kwh=0.0)  # MA-LS
+                vehicle=vehicle.uid, outcome="missed", kwh=0.0,
+                fleet=getattr(vehicle.fleet.operator.operations, "auction_participant_id", None),)  # MA-LS
                 self._abort()
 
         # sanity check if the physical capacity is not exhausted
@@ -194,12 +195,14 @@ class DistributedChargingTask(VehicleTask["RideHailingVehicle"]):
                 self._abort()
 
             actual_duration -= 1e-6 if actual_duration > 1e-6 else 0
-
+            self._kWh_charged = actual_duration / 60 * self._charging_station.power
+            
             if timeslot_end is not None:  # MA-LS
                 record("slots", slot_t=self._scheduled_time, station=self._charging_station.location,
                        vehicle=vehicle.uid, kwh=self._kWh_charged,
-                       outcome="late" if self._env.now > self._scheduled_time + 1e-6 else "on_time")
-            self._kWh_charged = actual_duration / 60 * self._charging_station.power
+                       outcome="late" if self._env.now > self._scheduled_time + 1e-6 else "on_time",
+                       fleet=getattr(vehicle.fleet.operator.operations, "auction_participant_id", None))
+            
             self._estimated_completion_time = self._env.now + actual_duration
             req.charging_duration = actual_duration  # type: ignore[attr-defined]
             req.estimated_completion_time = self._estimated_completion_time  # type: ignore[attr-defined]
@@ -218,7 +221,7 @@ class DistributedChargingTask(VehicleTask["RideHailingVehicle"]):
                     price_per_kWh=self._charging_station.average_price(
                         self._env.now, self._estimated_completion_time
                     ),
-                    charge_amount=self.kWh_charged,
+                    charge_amount=self._kWh_charged,
                 )
             )
 
