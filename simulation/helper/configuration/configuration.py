@@ -30,7 +30,7 @@ import logging
 import os
 import tomllib
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar, cast
+from typing import TYPE_CHECKING, Literal, TypeVar, cast
 
 from pydantic import (
     BaseModel,
@@ -364,7 +364,7 @@ class VehicleConfig(ConfigBaseModel):
     PROPULSION_TYPE: PropulsionType = PropulsionType.BATTERY_ELECTRIC
     ENERGY_CAPACITY: float = Field(gt=0)  # kWh or Liters
     ENERGY_CONSUMPTION_PER_KM: float = Field(ge=0)  # kWh/km or Liters/km
-    INITIAL_CHARGE_RATIO: float | None = Field(default=None, ge=0, le=1)
+    INITIAL_CHARGE_RANGE: tuple[float, float] = (1.0, 1.0)  # MA-LS: random start SoC per vehicle
     ENERGY_RESERVE_RATIO: float | None = Field(
         default=None, ge=0, le=1, description="Reserve energy ratio to maintain"
     )
@@ -575,10 +575,26 @@ class RideHailingGreedyChargingOperationsConfig(RideHailingOperationsConfig):
 class RideHailingUncoordinatedChargingOperationsConfig(RideHailingOperationsConfig):
     """Configuration for shared, uncoordinated charging operations."""
 
+# Old
+# class RideHailingSharedChargingOperationsConfig(RideHailingOperationsConfig):
+#     """Configuration for shared, coordinated charging operations."""
 
 class RideHailingSharedChargingOperationsConfig(RideHailingOperationsConfig):
     """Configuration for shared, coordinated charging operations."""
-
+    # MA-LS: bidding strategy
+    BIDDING_STRATEGY: Literal["distance", "value"] = "distance"
+    OUTSIDE_PRICE_PER_KWH: float = Field(default=0.40, ge=0)  # p_out
+    URGENCY_EXPONENT: float = Field(default=3.0, gt=0)  # gamma
+    MIN_CHARGE_MINUTES: float = Field(default=5, ge=0)
+    BID_SHADING: float = Field(default=1.0, ge=0, le=1)  # alpha
+    RATE_LEARNING_START: int = 1440         # MA-LS: skip the start-up transient (24 h)
+    RATE_LEARNING_END: int | None = None   # MA-LS: end of warm-up, rates frozen afterwards
+    FALLBACK_TRIP_DISTANCE_M: float = Field(default=5000, gt=0)
+    # MA-LS: demand reduction (works with both strategies)
+    DEMAND_REDUCTION: bool = False
+    N_FLEETS: int = Field(default=2, ge=2)  # I
+    OUTSIDE_CHARGING: bool = True  # MA-LS: charge at p_out outside the auction after 3 lost rounds
+    LATE_MINUTES: int = Field(default=10, ge=0)  # MA-LS: max. minutes after slot start to arrive on time (for market_viz report)
 
 class RideHailingMPChargingOperationsConfig(RideHailingOperationsConfig):
     """Configuration for ride-hailing multi-party charging operations."""
