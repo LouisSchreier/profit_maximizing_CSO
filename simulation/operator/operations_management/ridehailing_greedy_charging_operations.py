@@ -108,7 +108,7 @@ class RideHailingGreedyChargingOperations(RideHailingOperations):
             # 2. Fetch charging station availabilities
             # 2.a Account for the possibility that there is no charging station available (could happen in coordinated shared infrastructure, e.g.)
             if not self._operator.charging_infrastructure.get_locations():
-                self.logger.info(
+                self.logger.debug( # MA-LS: changed from info to debug
                     "No charging stations available. No charging plan generated."
                 )
                 continue
@@ -132,9 +132,9 @@ class RideHailingGreedyChargingOperations(RideHailingOperations):
                     if x.capacity - len(x.plugs.users) > 0
                 }
 
-            # 2.c early stop if all charging stations are out of capacity and queueing is disallowed5
+            # 2.c early stop if all charging stations are out of capacity and queueing is disallowed
             if not capacity_to_consider and not self._allow_queue:
-                self.logger.info(
+                self.logger.debug( # MA-LS: changed from info to debug
                     "No charging stations available and queueing disallowed. No charging plan generated."
                 )
                 continue
@@ -200,13 +200,13 @@ class RideHailingGreedyChargingOperations(RideHailingOperations):
                 # Track session completion
                 self._env.process(self._track_session(session))
 
-                # 3.f Update known capacity
+                # 3.f Update known capacity 
                 capacity_to_consider[selected_cs_location] -= 1
                 if capacity_to_consider[selected_cs_location] == 0:
                     del capacity_to_consider[selected_cs_location]
 
-            # 4. Execute scheduled charging sessions
-            self.logger.debug(
+            # 4. Execute scheduled charging sessions    
+            self.logger.warning( # MA-LS: changed from info to warning, indicates greedy charging operations instead of shared charging operations
                 "Charging sessions scheduled: %s.", len(scheduled_sessions)
             )
             # Notify listeners
