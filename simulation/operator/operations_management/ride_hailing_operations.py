@@ -10,8 +10,8 @@ from simulation.operator.operations_management.operations import (
     OperationsDependencies,
 )
 from simulation.tasks.base.vehicle_session import VehicleSession
-from simulation.tasks.operations.autonomous_relocation_task import (
-    AutonomousRelocationTask,
+from simulation.tasks.operations.autonomous_relocation_task import (  # MA-LS
+    SafeRelocationTask,
 )
 from simulation.tasks.operations.distributed_charging_task import (
     DistributedChargingTask,
@@ -55,7 +55,7 @@ class RideHailingOperations(Operations):
         reservation = vehicle.reserve()
 
         # 1. Create tasks
-        relocation_task = AutonomousRelocationTask(
+        relocation_task = SafeRelocationTask( # MA-LS: Use SafeRelocationTask instead of AutonomousRelocationTask
             sim=self._sim, vehicle=vehicle, destination=dest_position, distance=distance
         )
 

@@ -120,3 +120,23 @@ class AutonomousRelocationTask(VehicleTask["RideHailingVehicle"]):
             Predicted duration in minutes based on distance and velocity.
         """
         return self._vehicle.calculate_travel_time(self._distance)
+
+
+
+
+from simulation.helper.exceptions import EnergyDepletedError
+from simulation.helper.vehicle_states import VehicleStates
+
+
+class SafeRelocationTask(AutonomousRelocationTask):  # MA-LS
+    """A depleted battery strands only this vehicle, in STANDBY."""
+
+    __slots__ = ()
+
+    def _run(self):
+        try:
+            yield from super()._run()
+        except EnergyDepletedError:
+            self._vehicle._set_state(VehicleStates.STANDBY)  # noqa: SLF001
+            self._vehicle.cancel_queued_user_reservation("battery depleted")
+            self._abort()
