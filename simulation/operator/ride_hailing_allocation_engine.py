@@ -216,6 +216,7 @@ class RideHailingAllocationEngine(AllocationEngine):
         self._vehicle_assignment_requests.append((user, vehicle_assignment))
 
     def _to_station(self, pos) -> float:  # MA-LS determines whether a vehicle has enough energy to reach the nearest charging station after completing the trip
-        """Distance from pos to the nearest charging station, in meters."""
+        """Distance from pos to the nearest charging station, in meters.
+        Returns 0.0 if the operator has no charging stations."""
         infra = self._operator.charging_infrastructure
         return min((pos << infra.get_charging_station_by_location(loc).centre for loc in infra.get_locations()), default=0.0)

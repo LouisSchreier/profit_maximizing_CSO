@@ -105,10 +105,13 @@ class RideHailingSearchEngine(SearchEngine):
         # Calc Route
         route = Route(origin=origin, destination=destination)
 
+        # MA-LS distance from trip destination to nearest charging station
+        to_station = self._to_station(destination)
+
         # Calc Distance
         distance = route.distance  # Euclidean Distance
 
-        for car in self._candidates(origin, distance):
+        for car in self._candidates(origin, distance, to_station):
             # allocation refuses a reserved vehicle
             if car.is_reserved:
                 continue
@@ -150,11 +153,11 @@ class RideHailingSearchEngine(SearchEngine):
         return browser
 
     def _candidates(
-        self, origin: GeodesicPosition, trip_distance_m: float
+        self, origin: GeodesicPosition, trip_distance_m: float, to_station_m: float
     ) -> list[RideHailingVehicle]:
-        """Find vehicles within the pickup radius with the energy to serve the trip.
+        """Find vehicles within the pickup radius with the energy to serve the trip and the energy to reach the nearest charging station afterwards.
 
-        A parking vehicle needs the energy to drive to the origin and then the trip.
+        A parking vehicle needs the energy to drive to the origin and then the trip and reach nearest CS.
         A vehicle expected to arrive within the radius and the arrival lookahead needs the energy to finish its current request first.
 
         Parameters
@@ -163,6 +166,8 @@ class RideHailingSearchEngine(SearchEngine):
             Trip origin.
         trip_distance_m : float
             Trip length from origin to destination.
+        to_station_m : float
+            Distance to the nearest charging station.
 
         Returns
         -------
@@ -175,7 +180,7 @@ class RideHailingSearchEngine(SearchEngine):
                 origin, radius=self._max_pickup_distance
             )
             if car.energy_system.has_enough_energy(
-                (car.position << origin) + trip_distance_m
+                (car.position << origin) + trip_distance_m + to_station_m  # MA-LS
             )
         ]
         arriving = [
@@ -190,6 +195,7 @@ class RideHailingSearchEngine(SearchEngine):
                 (car.current_request.origin << car.current_request.destination)
                 + (car.current_request.destination << origin)
                 + trip_distance_m
+                + to_station_m  # MA-LS
             )
         ]
         # will remove this cast in the future when fleets are typed properly
@@ -229,3 +235,10 @@ class RideHailingSearchEngine(SearchEngine):
             )
 
         return None
+
+
+    def _to_station(self, pos) -> float:  # MA-LS determines whether a vehicle has enough energy to reach the nearest charging station after completing the trip
+        """Distance from pos to the nearest charging station, in meters.
+        Returns 0.0 if the operator has no charging stations."""
+        infra = self.operator.charging_infrastructure
+        return min((pos << infra.get_charging_station_by_location(loc).centre for loc in infra.get_locations()), default=0.0)
