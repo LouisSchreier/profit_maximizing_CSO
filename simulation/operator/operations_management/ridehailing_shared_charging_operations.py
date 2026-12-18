@@ -6,8 +6,7 @@ from typing import TYPE_CHECKING
 
 from market_viz.recorder import record, set_setting  # MA-LS
 from simulation.operator.operations_management.algorithms.demand_reduction import (
-    apply_demand_reduction,
-    reduce_evaluations,
+    reduce_evaluations
 )
 from simulation.operator.operations_management.algorithms.value_based_bidding_strategy import (
     ValueBasedBiddingStrategy,
@@ -150,8 +149,6 @@ class RideHailingSharedChargingOperations(RideHailingOperations, BidderInterface
                 participant_id=self._auction_participant_id,
                 distance_matrix=self._distance_matrix,
             )
-            if self._config.DEMAND_REDUCTION:
-                self._bids = apply_demand_reduction(self._bids, self._config.N_FLEETS)
 
         if self._bids:
             self._auction.place_bid(self._bids)
